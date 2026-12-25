@@ -9,7 +9,33 @@ import { Game, SEATS } from './game.js';
 const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PORT = +process.env.PORT || 8080;
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+const DATA = process.env.DATA_DIR || '/data', FILE = path.join(DATA, 'state.json');
 const games = new Map(); // gid -> { game, touched }
+const users = {}; // id -> name
+let timer = null;
+function logErr(o) {
+  console.error('error', JSON.stringify(o));
+  try { fs.mkdirSync(DATA, { recursive: true }); fs.appendFileSync(path.join(DATA, 'errors.log'), JSON.stringify({ ts: new Date().toISOString(), ...o }) + '\n'); } catch {}
+}
+process.on('uncaughtException', e => logErr({ src: 'uncaught', msg: e.message, stack: e.stack }));
+process.on('unhandledRejection', e => logErr({ src: 'rejection', msg: String(e?.message || e), stack: e?.stack }));
+function save() { // debounced; temp file + rename, never half-written
+  if (timer) return;
+  timer = setTimeout(() => {
+    timer = null;
+    try {
+      fs.mkdirSync(DATA, { recursive: true });
+      const o = { users, games: [...games].map(([gid, r]) => ({ gid, touched: r.touched, game: r.game.dump() })) };
+      fs.writeFileSync(FILE + '.tmp', JSON.stringify(o)); fs.renameSync(FILE + '.tmp', FILE);
+    } catch (e) { console.error('save failed', e.message); }
+  }, 500);
+}
+try {
+  const o = JSON.parse(fs.readFileSync(FILE, 'utf8'));
+  Object.assign(users, o.users);
+  for (const r of o.games) games.set(r.gid, { game: new Game().load(r.game), touched: r.touched });
+  console.log('restored', games.size, 'games');
+} catch (e) { if (e.code !== 'ENOENT') console.error('load failed', e.message); }
 const clients = new Set(); // { ws, id, name, gid }
 
 const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
@@ -31,6 +57,11 @@ function pushGame(gid) {
 }
 
 const server = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/api/error') {
+    let b = ''; req.on('data', d => { if ((b += d).length > 16384) req.destroy(); });
+    req.on('end', () => { try { logErr({ src: 'client', ...JSON.parse(b) }); } catch { logErr({ src: 'client', raw: b.slice(0, 500) }); } res.statusCode = 204; res.end(); });
+    return;
+  }
   const url = new URL(req.url, 'http://x');
   let f = url.pathname === '/' ? '/index.html' : url.pathname;
   f = path.join(PUB, path.normalize(f).replace(/^(\.\.[/\\])+/, ''));
@@ -42,12 +73,16 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 wss.on('connection', ws => {
   let me = null;
+  ws.on('error', e => logErr({ src: 'ws', msg: e.message }));
   ws.on('message', raw => {
+    try { onMessage(raw); } catch (e) { logErr({ src: 'handler', msg: e.message, stack: e.stack, user: me?.id, game: me?.gid }); send(ws, { t: 'oops' }); }
+  });
+  const onMessage = raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === 'hello') {
       const id = String(m.id || '').slice(0, 32), name = clean(m.name);
       if (!id || !name || me) return;
-      me = { ws, id, name, gid: null }; clients.add(me); return lobby();
+      me = { ws, id, name, gid: null }; clients.add(me); users[id] = name; save(); return lobby();
     }
     if (!me) return;
     if (m.t === 'create') {
@@ -58,7 +93,7 @@ wss.on('connection', ws => {
         ids.add(id); map[s] = { id, name: by.get(id) };
       }
       const gid = randomBytes(4).toString('hex'), game = new Game({ minutes: 3, inc: 0 });
-      game.assign(map); games.set(gid, { game, touched: Date.now() });
+      game.assign(map); games.set(gid, { game, touched: Date.now() }); save();
       lobby(); return send(ws, { t: 'created', gid });
     }
     if (m.t === 'open') { me.gid = games.has(m.gid) ? m.gid : null; return me.gid ? pushGame(me.gid) : send(ws, { t: 'gone' }); }
@@ -69,15 +104,15 @@ wss.on('connection', ws => {
     else if (m.t === 'drop') err = g.drop(me.id, { board: m.board | 0, piece: String(m.piece), to: m.to | 0 });
     else if (m.t === 'again') { if (g.over && g.seatOf(me.id)) { const s = g.seats; g.reset(); g.assign(s); } }
     if (err) send(ws, { t: 'err', msg: err });
-    r.touched = Date.now(); pushGame(me.gid); if (g.over) lobby();
-  });
+    r.touched = Date.now(); save(); pushGame(me.gid); if (g.over) lobby();
+  };
   ws.on('close', () => { if (!me) return; clients.delete(me); lobby(); for (const gid of games.keys()) pushGame(gid); });
 });
 
 setInterval(() => {
   for (const [gid, r] of games) {
-    if (r.game.tick()) { pushGame(gid); lobby(); }
-    if (Date.now() - r.touched > 3 * 3600e3) games.delete(gid);
+    if (r.game.tick()) { save(); pushGame(gid); lobby(); }
+    if (Date.now() - r.touched > 3 * 3600e3) { games.delete(gid); save(); }
   }
 }, 250);
 

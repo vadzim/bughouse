@@ -16,20 +16,25 @@ const TEAMS = [['A-w', 'B-b'], ['A-b', 'B-w']];
 let ws, L = { online: [], games: [] }, S = null, gid = (location.hash.match(/g=(\w+)/) || [])[1] || null;
 let sel = null, drag = null, recvAt = 0, pick = {};
 const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+const report = (msg, stack = '') => { try { fetch('/api/error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ msg: String(msg), stack: String(stack), url: location.href, ua: navigator.userAgent, game: gid, user: myId }) }); } catch {} };
+const oops = () => toast('Нешта пайшло не так — ужо выпраўляем');
+window.addEventListener('error', e => { report(e.message, e.error?.stack); oops(); });
+window.addEventListener('unhandledrejection', e => { report(e.reason?.message || e.reason, e.reason?.stack); oops(); });
 const toast = t => { $('#toast').innerHTML = `<span>${esc(t)}</span>`; setTimeout(() => ($('#toast').innerHTML = ''), 2500); };
 
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => { if (myName) { send({ t: 'hello', id: myId, name: myName }); if (gid) send({ t: 'open', gid }); } };
+  ws.onopen = () => { $('#toast').innerHTML = ''; if (myName) { send({ t: 'hello', id: myId, name: myName }); if (gid) send({ t: 'open', gid }); } };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
     else if (m.t === 'state' && m.gid === gid) { S = m; recvAt = performance.now(); sel = null; render(); }
     else if (m.t === 'created') openGame(m.gid);
     else if (m.t === 'gone') { gid = null; S = null; location.hash = ''; render(); }
-    else if (m.t === 'err') toast(m.msg);
+    else if (m.t === 'err') { toast(m.msg); report('server: ' + m.msg); }
+    else if (m.t === 'oops') oops();
   };
-  ws.onclose = () => setTimeout(connect, 1000);
+  ws.onclose = () => { $('#toast').innerHTML = '<span>Перападключэнне…</span>'; setTimeout(connect, 1000); };
 }
 function openGame(g) { gid = g; S = null; sel = null; location.hash = 'g=' + g; send({ t: 'open', gid: g }); render(); }
 function lobbyBack() { gid = null; S = null; location.hash = ''; send({ t: 'close' }); render(); }

@@ -17,6 +17,14 @@ export class Game {
     this.clock = [{ w: ms, b: ms, since: 0 }, { w: ms, b: ms, since: 0 }];
     this.last = [null, null]; this.started = false; this.over = null;
   }
+  dump() { // clocks stored as remaining time; downtime is not charged on restore
+    const clock = [0, 1].map(i => ({ w: this.remaining(i, 'w'), b: this.remaining(i, 'b') }));
+    return { cfg: this.cfg, seats: this.seats, boards: this.boards, reserve: this.reserve, clock, last: this.last, started: this.started, over: this.over };
+  }
+  load(d, t = this.now()) {
+    Object.assign(this, d); this.clock = d.clock.map(k => ({ ...k, since: t }));
+    return this;
+  }
   seatOf(id) { return SEATS.find(s => this.seats[s]?.id === id) || null; }
   assign(map) { // map: seat -> {id,name}; game starts at once
     for (const s of SEATS) this.seats[s] = map[s];
