@@ -173,7 +173,7 @@ document.addEventListener('pointerup', e => {
   if (!d.moved || !sel) return;
   const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
   if (cell && +cell.dataset.b === sel.b && targets().includes(+cell.dataset.s)) act(+cell.dataset.s);
-  else { sel = null; paint(); if (p && S.me && p[0] === S.me[2] && S.started && !S.over) toast('Зараз ход суперніка'); }
+  else { sel = null; paint(); }
 });
 
 render(); connect();
