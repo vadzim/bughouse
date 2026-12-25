@@ -6,8 +6,6 @@ services:
       PORT: "8080"
     volumes:
       - bughouse-data:/data
-      - ./server:/app/server:ro
-      - ./public:/app/public:ro
     restart: unless-stopped
 
 volumes:
