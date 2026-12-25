@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 
 // Web Push: VAPID keys live in DATA_DIR/vapid.json (data, not git); subscriptions are kept by the caller in `subs` (id -> [sub]).
 export function initPush(DATA, subs, save, log) {
