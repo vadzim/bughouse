@@ -84,7 +84,7 @@ function row(b, c, small) {
   const seat = `${'AB'[b]}-${c}`, own = S.me === seat && !S.over;
   const turn = S.started && !S.over && S.boards[b].turn === c;
   const tray = 'QRBNP'.split('').filter(t => S.reserve[seat][t] > 0).map(t => `<span class="tp ${own && myTurn(b) ? 'mine' : ''}" data-b="${b}" data-t="${t}"><span class="pc ${c}">${glyph(t)}</span><sub>${S.reserve[seat][t]}</sub></span>`).join('');
-  return `<div class="row ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}</span><span class="tray">${tray}</span></div>`;
+  return `<div class="row ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}${S.me === seat ? ' (ты)' : ''}</span><span class="tray">${tray}</span></div>`;
 }
 function boardHtml(b) {
   const bc = bottomColor(b), bd = S.boards[b], cells = [];
@@ -95,9 +95,9 @@ function boardHtml(b) {
   }
   return `<div class="board" data-b="${b}">${cells.join('')}</div>`;
 }
-function panel(b, cls) {
-  const bc = bottomColor(b);
-  return `<div class="panel ${cls}">${row(b, opp(bc), cls === 'small')}${boardHtml(b)}${row(b, bc, cls === 'small')}</div>`;
+function panel(b, cls, label) {
+  const bc = bottomColor(b), mine = cls === 'main', go = mine && myTurn(b);
+  return `<div class="panel ${cls}${mine ? ' own' : ''}${go ? ' go' : ''}"><div class="lbl">${label}${go ? ' · <b>Твой ход</b>' : ''}</div>${row(b, opp(bc), cls === 'small')}${boardHtml(b)}${row(b, bc, cls === 'small')}</div>`;
 }
 function overText() {
   const o = S.over; if (!o) return '';
@@ -112,10 +112,13 @@ function renderBar() { const el = $('#bar'); if (el) { el.innerHTML = bar(); wir
 function wireBar() { $('#back').onclick = lobbyBack; const sw = $('#sw'); if (sw) sw.onchange = () => sw.value.length > 5 && openGame(sw.value); }
 function renderGame() {
   if (!S) { $('#app').innerHTML = `<div id="bar">${bar()}</div><div class="wrap">Загрузка…</div>`; return wireBar(); }
-  const order = S.me ? [1 - 'AB'.indexOf(S.me[0]), 'AB'.indexOf(S.me[0])] : [0, 1];
-  const cls = S.me ? ['small', 'main'] : ['half', 'half'];
+  const mb = S.me ? 'AB'.indexOf(S.me[0]) : 0;
+  const order = S.me ? [mb, 1 - mb] : [0, 1];
+  const cls = S.me ? ['main', 'small'] : ['half', 'half'];
+  const pn = S.me ? esc(S.seats[`${'AB'[1 - mb]}-${opp(S.me[2])}`] || '') : '';
+  const labels = S.me ? ['Твая дошка', `Дошка партнёра: ${pn}`] : ['Дошка А', 'Дошка Б'];
   const over = S.over ? `<div class="over">${overText()}${S.me ? ' <button id="again">Яшчэ раз</button>' : ''}</div>` : '';
-  $('#app').innerHTML = `<div id="bar">${bar()}</div>${over}<div id="boards">${order.map((b, i) => panel(b, cls[i])).join('')}</div>`;
+  $('#app').innerHTML = `<div id="bar">${bar()}</div>${over}<div id="boards">${order.map((b, i) => panel(b, cls[i], labels[i])).join('')}</div>`;
   wireBar(); const ag = $('#again'); if (ag) ag.onclick = () => send({ t: 'again' });
 }
 

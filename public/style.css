@@ -40,3 +40,5 @@ h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:16px 0 6px;color:#a
 #toast{position:fixed;left:0;right:0;bottom:16px;text-align:center;pointer-events:none}
 #toast span{background:#a33;padding:8px 14px;border-radius:8px}
 .over{background:#3a2f12;border-radius:8px;padding:8px 10px;margin:4px 8px;text-align:center}
+.lbl{font-size:13px;color:#aaa;padding:2px 0}.small .lbl{font-size:11px}.lbl b{color:#fd6}
+.panel.own{border:3px solid #3b6ea5;border-radius:8px;padding:2px;width:calc(var(--s) + 10px)}.panel.own.go{border-color:#fd6;box-shadow:0 0 14px 3px #fd6a}
