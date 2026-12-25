@@ -56,7 +56,7 @@ function clone(p, r, fs, z) {
 }
 const fly = (el, a, z, ms, k, end) => { // move el (placed at rect a) to the centre of rect z
   const dx = z.left + z.width / 2 - (a.left + a.width / 2), dy = z.top + z.height / 2 - (a.top + a.height / 2);
-  try { const an = el.animate([{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px) scale(${k})` }], { duration: ms, easing: 'ease-out', fill: 'forwards' }); an.onfinish = an.oncancel = end; } catch (e) { end(); }
+  try { const an = el.animate([{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px) scale(${k})` }], { duration: ms, easing: 'cubic-bezier(.45,0,.55,1)', fill: 'forwards' }); an.onfinish = an.oncancel = end; } catch (e) { end(); }
 };
 function playMove(ev) {
   const dst = sqEl(ev.b, ev.to), srcEl = ev.from == null ? slotEl(ev.b, ev.p) : sqEl(ev.b, ev.from);
@@ -66,14 +66,14 @@ function playMove(ev) {
     if (!capEl) return;
     const slot = slotEl(1 - ev.b, ev.cap.p), a = cs.getBoundingClientRect();
     if (!slot) return capEl.remove();
-    fly(capEl, a, slot.getBoundingClientRect(), 600, Math.min(1, slot.getBoundingClientRect().width / a.width * 1.2), () => {
+    fly(capEl, a, slot.getBoundingClientRect(), 800, Math.min(1, slot.getBoundingClientRect().width / a.width * 1.2), () => {
       capEl.remove(); const d = slotEl(1 - ev.b, ev.cap.p); if (d) { d.classList.remove('bump'); void d.offsetWidth; d.classList.add('bump'); setTimeout(() => d.classList.remove('bump'), 600); }
     });
   };
   if (ev.skip || !srcEl || !dst) return flyCap();
   const a = srcEl.getBoundingClientRect(), el = clone(ev.p, a, fs, 99);
   hide.add(key); applyHides();
-  fly(el, a, dst.getBoundingClientRect(), 220, 1, () => { el.remove(); hide.delete(key); const e = sqEl(ev.b, ev.to)?.querySelector('.pc'); if (e) e.style.visibility = ''; flyCap(); });
+  fly(el, a, dst.getBoundingClientRect(), 380, 1, () => { el.remove(); hide.delete(key); const e = sqEl(ev.b, ev.to)?.querySelector('.pc'); if (e) e.style.visibility = ''; flyCap(); });
 }
 function anim() {
   const prev = rsnap; rsnap = { gid, sq: S.boards.map(x => x.sq.slice()) }; applyHides();
