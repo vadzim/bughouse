@@ -164,7 +164,7 @@ function renderLobby() {
   ${card('A-b')}<div class="vs">🤝</div>${card('B-w')}
   <div class="tl t2">Каманда 2</div></div>
   <div class="sum"><b class="t1">${nm('A-w')} і ${nm('B-b')}</b> 🤝 супраць 🤝 <b class="t2">${nm('A-b')} і ${nm('B-w')}</b></div>`;
-  $('#app').innerHTML = `<div class="wrap"><h1>Шведскія шахматы <span class="tag">${esc(myName)}</span></h1>
+  $('#app').innerHTML = `<div class="wrap"><h1>Шведскія шахматы <button class="sec" id="ren" title="Змяніць імя">${esc(myName)} ✎</button></h1>
   <h2>Мае гульні</h2><div class="list">${gl(my, 'мая')}</div>
   <h2>Новая гульня</h2>${sels}<button id="mk" ${L.online.length < 4 ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < 4 ? '<div class="tag">Патрэбна 4 чалавекі</div>' : ''}
   <h2>Людзі (${L.online.length})</h2><div class="list">${L.online.map(p => `<div><span class="dot ${p.on ? 'on' : ''}"></span>${p.bot ? "🤖 " : ""}${esc(p.name.replace("🤖 ", ""))}${p.on ? '' : ` <span class="tag">быў ${p.ago} хв таму</span>`}</div>`).join('')}</div>
@@ -172,6 +172,7 @@ function renderLobby() {
   document.querySelectorAll('[data-g]').forEach(b => (b.onclick = () => openGame(b.dataset.g)));
   document.querySelectorAll('select[data-s]').forEach(el => (el.onchange = () => { pick[el.dataset.s] = el.value; renderLobby(); }));
   $('#mk').onclick = () => send({ t: 'create', seats: pick });
+  $('#ren').onclick = () => { const v = (prompt('Новае імя', myName) || '').trim().slice(0, 20); if (!v || v === myName) return; myName = v; setck('bh_name', encodeURIComponent(v)); send({ t: 'rename', name: v }); render(); };
 }
 
 function bottomColor(b) {

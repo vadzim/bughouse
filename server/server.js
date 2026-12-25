@@ -161,6 +161,13 @@ wss.on('connection', ws => {
       pushGame(m.gid); lobby(); return botKick(m.gid);
     }
     if (m.t === 'close') { me.gid = null; return; }
+    if (m.t === 'rename') { // owner: anyone can rename themselves; seats in all games follow
+      const name = clean(m.name); if (!name) return;
+      me.name = name; users[me.id] = name;
+      for (const c of clients) if (c.id === me.id) c.name = name;
+      for (const r of games.values()) for (const k in r.game.seats) if (r.game.seats[k] && r.game.seats[k].id === me.id) r.game.seats[k].name = name;
+      save(); lobby(); for (const gid of games.keys()) pushGame(gid); return;
+    }
     const r = games.get(me.gid); if (!r) return;
     const g = r.game; let err = null;
     if (m.seq && (m.t === 'move' || m.t === 'drop')) { // client seq: dedupe resends, ignore stale moves with a hint
