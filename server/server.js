@@ -45,6 +45,7 @@ try {
   }
   console.log('restored', games.size, 'games');
 } catch (e) { if (e.code !== 'ENOENT') console.error('load failed', e.message); }
+const lastSeq = new Map(); // user id -> last client move seq handled
 const clients = new Set(); // { ws, id, name, gid }
 
 const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
@@ -113,12 +114,16 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 wss.on('connection', ws => {
   let me = null;
+  ws.alive = Date.now();
+  ws.on('pong', () => (ws.alive = Date.now()));
   ws.on('error', e => logErr({ src: 'ws', msg: e.message }));
   ws.on('message', raw => {
     try { onMessage(raw); } catch (e) { logErr({ src: 'handler', msg: e.message, stack: e.stack, user: me?.id, game: me?.gid }); send(ws, { t: 'oops' }); }
   });
   const onMessage = raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
+    ws.alive = Date.now();
+    if (m.t === 'pong') return;
     if (m.t === 'hello') {
       const id = String(m.id || '').slice(0, 32), name = clean(m.name);
       if (!id || !name || me) return;
@@ -140,14 +145,29 @@ wss.on('connection', ws => {
     if (m.t === 'close') { me.gid = null; return; }
     const r = games.get(me.gid); if (!r) return;
     const g = r.game; let err = null;
+    if (m.seq && (m.t === 'move' || m.t === 'drop')) { // client seq: dedupe resends, ignore stale moves with a hint
+      const ack = () => send(ws, { t: 'ack', seq: m.seq });
+      if (m.seq <= (lastSeq.get(me.id) || 0)) { ack(); return pushGame(me.gid); }
+      lastSeq.set(me.id, m.seq);
+      const b = g.boards[m.board | 0];
+      if (b && m.pos != null && m.pos !== b.sq.map(p => (p ? p.c + p.t : '')).join()) { ack(); send(ws, { t: 'hint', msg: 'Пазіцыя змянілася — ход не адпраўлены' }); return pushGame(me.gid); }
+      m.ack = ack;
+    }
     if (m.t === 'move') err = g.move(me.id, { board: m.board | 0, from: m.from | 0, to: m.to | 0, promo: m.promo || null });
     else if (m.t === 'drop') err = g.drop(me.id, { board: m.board | 0, piece: String(m.piece), to: m.to | 0 });
     else if (m.t === 'again') { if (g.over && g.seatOf(me.id)) { const s = g.seats; g.reset(); g.assign(s); } }
     if (err) send(ws, { t: 'hint', msg: HINTS[err] || err }); // expected rule rejections are hints, not errors
-    r.touched = Date.now(); save(); pushGame(me.gid); if (g.over) lobby(); botKick(me.gid);
+    m.ack?.(); r.touched = Date.now(); save(); pushGame(me.gid); if (g.over) lobby(); botKick(me.gid);
   };
   ws.on('close', () => { if (!me) return; clients.delete(me); lobby(); for (const gid of games.keys()) pushGame(gid); });
 });
+
+setInterval(() => { // heartbeat: ping every 10 s, drop sockets silent for 25 s
+  for (const ws of wss.clients) {
+    if (Date.now() - ws.alive > 25000) { ws.terminate(); continue; }
+    ws.ping(); send(ws, { t: 'ping' });
+  }
+}, 10000);
 
 for (const gid of games.keys()) botKick(gid);
 server.listen(PORT, () => console.log('bughouse on :' + PORT));

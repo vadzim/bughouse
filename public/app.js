@@ -26,23 +26,54 @@ window.addEventListener('error', e => { report(e.message, e.error?.stack); oops(
 window.addEventListener('unhandledrejection', e => { report(e.reason?.message || e.reason, e.reason?.stack); oops(); });
 const toast = t => { $('#toast').innerHTML = `<span>${esc(t)}</span>`; setTimeout(() => ($('#toast').innerHTML = ''), 2500); };
 
+// ---- connection: heartbeat, backoff reconnect, move outbox ----
+let lastMsg = Date.now(), delay = 500, rt = null, seq = 0, outbox = []; // outbox: unacked moves/drops, resent on every (re)open
+const net = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'net', textContent: 'Няма сувязі — ход адправіцца пазней' }));
+const isOpen = () => ws && ws.readyState === 1;
+const showNet = () => net.classList.toggle('on', !isOpen());
+const posOf = b => S.boards[b].sq.join();
+function sendMove(o) {
+  const m = { ...o, seq: (seq = Math.max(seq + 1, Date.now())), gid, pos: posOf(o.board) };
+  outbox.push(m); optimistic(m); if (isOpen()) send(m); render(); paint();
+}
+function optimistic(m) { // show my own move at once; the server state overwrites it
+  const bd = S.boards[m.board]; if (bd.sq.join() !== m.pos) return;
+  const sq = bd.sq.slice(), c = bd.turn;
+  if (m.t === 'drop') { sq[m.to] = c + m.piece; S.reserve[`${'AB'[m.board]}-${c}`][m.piece]--; }
+  else { const p = sq[m.from]; sq[m.from] = ''; sq[m.to] = m.promo ? c + m.promo : p; }
+  S.boards[m.board] = { ...bd, sq, turn: opp(c), check: -1, legal: [], drops: {}, pend: m.to };
+}
 function connect() {
+  clearTimeout(rt); if (ws) { ws.onclose = ws.onmessage = ws.onopen = null; ws.close(); }
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
-  ws.onopen = () => { $('#toast').innerHTML = ''; if (myName) { send({ t: 'hello', id: myId, name: myName }); if (gid) send({ t: 'open', gid }); } };
+  const me = ws; lastMsg = Date.now();
+  ws.onopen = () => {
+    lastMsg = Date.now();
+    if (myName) { send({ t: 'hello', id: myId, name: myName }); if (gid) send({ t: 'open', gid }); }
+    outbox = outbox.filter(m => m.gid === gid); if (myName && gid) outbox.forEach(send);
+  };
   ws.onmessage = e => {
+    lastMsg = Date.now(); delay = 500; showNet();
     const m = JSON.parse(e.data);
+    if (m.t === 'ping') return send({ t: 'pong' });
+    if (m.t === 'ack') { outbox = outbox.filter(o => o.seq !== m.seq); return; }
     if (m.t === 'ver') { if (window.__ver && window.__ver !== m.v) return location.reload(); window.__ver = m.v; return; }
     if (m.t !== 'state') dbg('msg', { m: m.t });
     if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
-    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); dbg('state', { keep }); S = m; if (!keep) sel = null; render(); paint(); } // keep the selection when only the other board moved
+    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); dbg('state', { keep }); S = m; outbox.forEach(optimistic); if (!keep) sel = null; render(); paint(); } // keep the selection when only the other board moved
     else if (m.t === 'created') openGame(m.gid);
-    else if (m.t === 'gone') { gid = null; S = null; location.hash = ''; render(); }
+    else if (m.t === 'gone') { gid = null; S = null; outbox = []; location.hash = ''; if (m.by) toast('Гульню выдаліў ' + m.by); render(); }
     else if (m.t === 'err') { toast(m.msg); report('server: ' + m.msg); }
     else if (m.t === 'hint') toast(m.msg);
     else if (m.t === 'oops') oops();
   };
-  ws.onclose = () => { $('#toast').innerHTML = '<span>Перападключэнне…</span>'; setTimeout(connect, 1000); };
+  ws.onclose = () => { if (ws !== me) return; showNet(); clearTimeout(rt); rt = setTimeout(connect, delay); delay = Math.min(delay * 1.6, 5000); };
+  showNet();
 }
+const kick = () => { delay = 500; if (!isOpen() || Date.now() - lastMsg > 15000) connect(); };
+setInterval(() => { if (Date.now() - lastMsg > 15000 && ws && ws.readyState !== 3) connect(); }, 2000); // >15 s of silence = dead socket
+window.addEventListener('online', kick);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kick(); });
 function openGame(g) { dbg('open', { g }); gid = g; S = null; sel = null; location.hash = 'g=' + g; send({ t: 'open', gid: g }); render(); }
 function lobbyBack() { gid = null; S = null; location.hash = ''; send({ t: 'close' }); render(); }
 window.addEventListener('hashchange', () => { const g = (location.hash.match(/g=(\w+)/) || [])[1] || null; if (g !== gid) (g ? openGame(g) : lobbyBack()); });
@@ -97,7 +128,7 @@ function boardHtml(b) {
   for (let i = 0; i < 64; i++) {
     const r = bc === 'w' ? 7 - (i >> 3) : i >> 3, f = bc === 'w' ? i & 7 : 7 - (i & 7), s = r * 8 + f, p = bd.sq[s];
     const cl = ['sq', (r + f) % 2 ? 'l' : 'd', S.last[b] && S.last[b].includes(s) ? 'last' : '', bd.check === s ? 'chk' : ''].join(' ');
-    cells.push(`<div class="${cl}" data-b="${b}" data-s="${s}">${p ? `<span class="pc ${p[0]}">${glyph(p[1])}</span>` : ''}</div>`);
+    cells.push(`<div class="${cl}" data-b="${b}" data-s="${s}">${p ? `<span class="pc ${p[0]}${bd.pend === s ? ' pend' : ''}">${glyph(p[1])}</span>` : ''}</div>`);
   }
   return `<div class="board" data-b="${b}">${cells.join('')}</div>`;
 }
@@ -144,15 +175,15 @@ function paint() {
 }
 function act(s) {
   const { b } = sel;
-  if (sel.drop) send({ t: 'drop', board: b, piece: sel.drop, to: s });
+  if (sel.drop) sendMove({ t: 'drop', board: b, piece: sel.drop, to: s });
   else {
     const p = S.boards[b].sq[sel.from], from = sel.from;
     if (p[1] === 'P' && (s >> 3 === 0 || s >> 3 === 7)) {
       const c = p[0], d = document.createElement('div'); d.id = 'promo';
       d.innerHTML = 'QRBN'.split('').map(t => `<button data-t="${t}">${glyph(t)}</button>`).join('');
-      d.onclick = e => { const t = e.target.closest('button')?.dataset.t; d.remove(); if (t) send({ t: 'move', board: b, from, to: s, promo: t }); };
+      d.onclick = e => { const t = e.target.closest('button')?.dataset.t; d.remove(); if (t) sendMove({ t: 'move', board: b, from, to: s, promo: t }); };
       document.body.append(d);
-    } else send({ t: 'move', board: b, from, to: s });
+    } else sendMove({ t: 'move', board: b, from, to: s });
   }
   dbg('act-reset'); sel = null; paint();
 }
