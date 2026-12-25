@@ -29,7 +29,7 @@ function connect() {
     const m = JSON.parse(e.data);
     if (m.t === 'ver') { if (window.__ver && window.__ver !== m.v) return location.reload(); window.__ver = m.v; return; }
     if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
-    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && JSON.stringify(S.boards[sel.b]) === JSON.stringify(m.boards[sel.b]); S = m; if (!keep) sel = null; render(); } // keep the selection when only the other board moved
+    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); S = m; if (!keep) sel = null; render(); } // keep the selection when only the other board moved
     else if (m.t === 'created') openGame(m.gid);
     else if (m.t === 'gone') { gid = null; S = null; location.hash = ''; render(); }
     else if (m.t === 'err') { toast(m.msg); report('server: ' + m.msg); }
