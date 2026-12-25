@@ -45,33 +45,56 @@ function optimistic(m) { // show my own move at once; the server state overwrite
   else { const p = sq[m.from]; sq[m.from] = ''; sq[m.to] = m.promo ? c + m.promo : p; }
   S.boards[m.board] = { ...bd, sq, turn: opp(c), check: -1, legal: [], drops: {}, pend: m.to };
 }
-let snap = null; // last server state seen (sq + last per board), before optimistic edits
-function findCaps(m) { // captures between the previous server state and m: [{b, s, c, t}]
-  const out = [], prev = snap && snap.gid === m.gid ? snap : null;
-  snap = { gid: m.gid, sq: m.boards.map(x => x.sq.slice()), last: m.last.map(l => l && l.join()) };
-  if (!prev || m.over && !m.last) return out;
-  m.boards.forEach((bd, b) => {
-    const l = m.last[b]; if (!l || prev.last[b] === l.join()) return;
-    const [f, to] = l, mv = bd.sq[to]; if (!mv) return;
-    let at = -1; const pp = prev.sq[b][to];
-    if (pp && pp[0] !== mv[0]) at = to;
-    else if (!pp && mv[1] === 'P' && f !== to && (f & 7) !== (to & 7)) at = (f & ~7) + (to & 7);
-    const cp = at < 0 ? null : prev.sq[b][at];
-    if (cp && cp[0] !== mv[0] && (at !== to ? !bd.sq[at] : true)) out.push({ b, s: at, c: cp[0], t: cp[1] });
-  });
-  return out;
+let rsnap = null, noSlide = false; const hide = new Set(); // rsnap: squares as last rendered (optimistic included): diffing it animates each move once
+const sqEl = (b, s) => document.querySelector(`.sq[data-b="${b}"][data-s="${s}"]`);
+const slotEl = (b, p) => [...document.querySelectorAll(`.tp[data-b="${b}"][data-t="${p[1]}"]`)].find(e => e.querySelector('.pc.' + p[0]));
+function applyHides() { hide.forEach(k => { const [b, s] = k.split(':'); const e = sqEl(b, s)?.querySelector('.pc'); if (e) e.style.visibility = 'hidden'; }); }
+function clone(p, r, fs, z) {
+  const el = document.createElement('span'); el.className = 'pc ' + p[0]; el.textContent = glyph(p[1]);
+  el.style.cssText = `position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;font-size:${fs};line-height:${r.height}px;text-align:center;pointer-events:none;z-index:${z}`;
+  document.body.appendChild(el); return el;
 }
-function flyCap(o) { // the captured piece flies to the partner's tray slot (other board, its own colour)
-  const src = document.querySelector(`.sq[data-b="${o.b}"][data-s="${o.s}"]`);
-  const dst = [...document.querySelectorAll(`.tp[data-b="${1 - o.b}"][data-t="${o.t}"]`)].find(e => e.querySelector('.pc.' + o.c));
-  if (!src || !dst) return;
-  const a = src.getBoundingClientRect(), z = dst.getBoundingClientRect();
-  const el = document.createElement('span'); el.className = 'pc ' + o.c + ' fly'; el.textContent = glyph(o.t);
-  el.style.cssText = `position:fixed;left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px;font-size:${a.width * .8}px;line-height:${a.height}px;text-align:center;pointer-events:none;z-index:99`;
-  document.body.appendChild(el);
-  const dx = z.left + z.width / 2 - (a.left + a.width / 2), dy = z.top + z.height / 2 - (a.top + a.height / 2), k = Math.min(1, z.width / a.width * 1.2);
-  const done = () => { el.remove(); const d = document.querySelector(`.tp[data-b="${1 - o.b}"][data-t="${o.t}"]`) && [...document.querySelectorAll(`.tp[data-b="${1 - o.b}"][data-t="${o.t}"]`)].find(e => e.querySelector('.pc.' + o.c)); if (d) { d.classList.remove('bump'); void d.offsetWidth; d.classList.add('bump'); setTimeout(() => d.classList.remove('bump'), 600); } };
-  try { const an = el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(${k})`, opacity: .9 }], { duration: 600, easing: 'ease-out' }); an.onfinish = an.oncancel = done; } catch (e) { el.remove(); }
+const fly = (el, a, z, ms, k, end) => { // move el (placed at rect a) to the centre of rect z
+  const dx = z.left + z.width / 2 - (a.left + a.width / 2), dy = z.top + z.height / 2 - (a.top + a.height / 2);
+  try { const an = el.animate([{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px) scale(${k})` }], { duration: ms, easing: 'ease-out', fill: 'forwards' }); an.onfinish = an.oncancel = end; } catch (e) { end(); }
+};
+function playMove(ev) {
+  const dst = sqEl(ev.b, ev.to), srcEl = ev.from == null ? slotEl(ev.b, ev.p) : sqEl(ev.b, ev.from);
+  const key = ev.b + ':' + ev.to, dpc = dst?.querySelector('.pc'), fs = dpc ? getComputedStyle(dpc).fontSize : '28px';
+  const cs = ev.capAt != null ? sqEl(ev.b, ev.capAt) : dst, capEl = ev.cap && cs ? clone(ev.cap.p, cs.getBoundingClientRect(), fs, 98) : null;
+  const flyCap = () => {
+    if (!capEl) return;
+    const slot = slotEl(1 - ev.b, ev.cap.p), a = cs.getBoundingClientRect();
+    if (!slot) return capEl.remove();
+    fly(capEl, a, slot.getBoundingClientRect(), 600, Math.min(1, slot.getBoundingClientRect().width / a.width * 1.2), () => {
+      capEl.remove(); const d = slotEl(1 - ev.b, ev.cap.p); if (d) { d.classList.remove('bump'); void d.offsetWidth; d.classList.add('bump'); setTimeout(() => d.classList.remove('bump'), 600); }
+    });
+  };
+  if (ev.skip || !srcEl || !dst) return flyCap();
+  const a = srcEl.getBoundingClientRect(), el = clone(ev.p, a, fs, 99);
+  hide.add(key); applyHides();
+  fly(el, a, dst.getBoundingClientRect(), 220, 1, () => { el.remove(); hide.delete(key); const e = sqEl(ev.b, ev.to)?.querySelector('.pc'); if (e) e.style.visibility = ''; flyCap(); });
+}
+function anim() {
+  const prev = rsnap; rsnap = { gid, sq: S.boards.map(x => x.sq.slice()) }; applyHides();
+  if (!prev || prev.gid !== gid) return;
+  const skip = noSlide; noSlide = false;
+  S.boards.forEach((bd, b) => {
+    const tgt = bd.pend != null ? bd.pend : S.last[b] && S.last[b][1], l = S.last[b], old = prev.sq[b], cur = bd.sq;
+    if (tgt == null || old[tgt] === cur[tgt] || !cur[tgt]) return; // nothing arrived at the move target: undo or resync
+    const gone = [], filled = [];
+    for (let i = 0; i < 64; i++) if (old[i] !== cur[i]) { if (old[i] && !cur[i]) gone.push(i); if (cur[i]) filled.push(i); }
+    if (filled.length > 2) return;
+    filled.forEach(d => {
+      const np = cur[d], fits = i => old[i] === np || old[i] && old[i][0] === np[0] && old[i][1] === 'P' && np[1] !== 'P' && np[1] !== 'K';
+      const cands = gone.filter(fits); const from = cands.includes(l && l[0]) ? l[0] : cands[0];
+      const ev = { b, to: d, p: np, from: from == null ? null : from, skip };
+      if (from != null) gone.splice(gone.indexOf(from), 1);
+      if (old[d] && old[d][0] !== np[0]) ev.cap = { p: old[d] };
+      else if (from != null && np[1] === 'P' && !old[d] && (from & 7) !== (d & 7)) { const at = (from & ~7) + (d & 7); if (old[at] && !cur[at] && old[at][0] !== np[0]) { ev.cap = { p: old[at] }; gone.splice(gone.indexOf(at), 1); ev.capAt = at; } }
+      playMove(ev);
+    });
+  });
 }
 function connect() {
   clearTimeout(rt); if (ws) { ws.onclose = ws.onmessage = ws.onopen = null; ws.close(); }
@@ -90,7 +113,7 @@ function connect() {
     if (m.t === 'ver') { if (window.__ver && window.__ver !== m.v) return location.reload(); window.__ver = m.v; return; }
     if (m.t !== 'state') dbg('msg', { m: m.t });
     if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
-    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); dbg('state', { keep }); const caps = findCaps(m); S = m; (m.undo || []).forEach((u, i) => { undoUntil[i] = u ? Date.now() + u.left : 0; }); outbox.forEach(optimistic); if (!keep) sel = null; render(); paint(); caps.forEach(flyCap); } // keep the selection when only the other board moved
+    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); dbg('state', { keep }); S = m; (m.undo || []).forEach((u, i) => { undoUntil[i] = u ? Date.now() + u.left : 0; }); outbox.forEach(optimistic); if (!keep) sel = null; render(); paint(); } // keep the selection when only the other board moved
     else if (m.t === 'created') openGame(m.gid);
     else if (m.t === 'gone') { gid = null; S = null; outbox = []; location.hash = ''; if (m.by) toast('Гульню выдаліў ' + m.by); render(); }
     else if (m.t === 'err') { toast(m.msg); report('server: ' + m.msg); }
@@ -196,7 +219,7 @@ function renderGame() {
   const labels = S.me ? ['Твая дошка', `Дошка партнёра: ${pn}`] : ['Дошка А', 'Дошка Б'];
   const over = S.over ? `<div class="over">${overText()}${S.me ? ' <button id="again">Яшчэ раз</button>' : ''}</div>` : '';
   $('#app').innerHTML = `<div id="bar">${bar()}</div>${over}<div id="boards">${order.map((b, i) => panel(b, cls[i], labels[i])).join('')}</div>`;
-  wireBar(); const ud = $('#undo'); if (ud) ud.onclick = () => send({ t: 'undo' }); const ag = $('#again'); if (ag) ag.onclick = () => send({ t: 'again' });
+  anim(); wireBar(); const ud = $('#undo'); if (ud) ud.onclick = () => send({ t: 'undo' }); const ag = $('#again'); if (ag) ag.onclick = () => send({ t: 'again' });
 }
 
 // ---- interaction: tap-tap or drag ----
@@ -249,7 +272,7 @@ document.addEventListener('pointerup', e => {
   const d = drag; drag = null; d.ghost?.remove();
   if (!d.moved || !sel) return;
   const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
-  if (cell && +cell.dataset.b === sel.b && targets().includes(+cell.dataset.s)) act(+cell.dataset.s);
+  if (cell && +cell.dataset.b === sel.b && targets().includes(+cell.dataset.s)) { noSlide = true; act(+cell.dataset.s); noSlide = false; }
   else if (!(cell && +cell.dataset.b === sel.b && +cell.dataset.s === sel.from)) { dbg('up-reset', { cs: cell?.dataset.s }); sel = null; paint(); } // released back on its own square (finger jitter): keep the selection
 });
 
