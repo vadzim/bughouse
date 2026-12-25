@@ -103,7 +103,7 @@ export function canDrop(b, t, to) {
   if (b.sq[to] || !'PNBRQ'.includes(t)) return false;
   if (t === 'P' && (rk(to) === 0 || rk(to) === 7)) return false;
   const sq = b.sq.slice(); sq[to] = { c: b.turn, t };
-  return !inCheck({ ...b, sq }, b.turn);
+  return !inCheck({ ...b, sq }, b.turn) && !inCheck({ ...b, sq }, opp(b.turn)); // house rule (owner): a drop may not give check
 }
 export function applyDrop(b, t, to) {
   const sq = b.sq.slice(); sq[to] = { c: b.turn, t };
