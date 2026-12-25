@@ -45,6 +45,34 @@ function optimistic(m) { // show my own move at once; the server state overwrite
   else { const p = sq[m.from]; sq[m.from] = ''; sq[m.to] = m.promo ? c + m.promo : p; }
   S.boards[m.board] = { ...bd, sq, turn: opp(c), check: -1, legal: [], drops: {}, pend: m.to };
 }
+let snap = null; // last server state seen (sq + last per board), before optimistic edits
+function findCaps(m) { // captures between the previous server state and m: [{b, s, c, t}]
+  const out = [], prev = snap && snap.gid === m.gid ? snap : null;
+  snap = { gid: m.gid, sq: m.boards.map(x => x.sq.slice()), last: m.last.map(l => l && l.join()) };
+  if (!prev || m.over && !m.last) return out;
+  m.boards.forEach((bd, b) => {
+    const l = m.last[b]; if (!l || prev.last[b] === l.join()) return;
+    const [f, to] = l, mv = bd.sq[to]; if (!mv) return;
+    let at = -1; const pp = prev.sq[b][to];
+    if (pp && pp[0] !== mv[0]) at = to;
+    else if (!pp && mv[1] === 'P' && f !== to && (f & 7) !== (to & 7)) at = (f & ~7) + (to & 7);
+    const cp = at < 0 ? null : prev.sq[b][at];
+    if (cp && cp[0] !== mv[0] && (at !== to ? !bd.sq[at] : true)) out.push({ b, s: at, c: cp[0], t: cp[1] });
+  });
+  return out;
+}
+function flyCap(o) { // the captured piece flies to the partner's tray slot (other board, its own colour)
+  const src = document.querySelector(`.sq[data-b="${o.b}"][data-s="${o.s}"]`);
+  const dst = [...document.querySelectorAll(`.tp[data-b="${1 - o.b}"][data-t="${o.t}"]`)].find(e => e.querySelector('.pc.' + o.c));
+  if (!src || !dst) return;
+  const a = src.getBoundingClientRect(), z = dst.getBoundingClientRect();
+  const el = document.createElement('span'); el.className = 'pc ' + o.c + ' fly'; el.textContent = glyph(o.t);
+  el.style.cssText = `position:fixed;left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px;font-size:${a.width * .8}px;line-height:${a.height}px;text-align:center;pointer-events:none;z-index:99`;
+  document.body.appendChild(el);
+  const dx = z.left + z.width / 2 - (a.left + a.width / 2), dy = z.top + z.height / 2 - (a.top + a.height / 2), k = Math.min(1, z.width / a.width * 1.2);
+  const done = () => { el.remove(); const d = document.querySelector(`.tp[data-b="${1 - o.b}"][data-t="${o.t}"]`) && [...document.querySelectorAll(`.tp[data-b="${1 - o.b}"][data-t="${o.t}"]`)].find(e => e.querySelector('.pc.' + o.c)); if (d) { d.classList.remove('bump'); void d.offsetWidth; d.classList.add('bump'); setTimeout(() => d.classList.remove('bump'), 600); } };
+  try { const an = el.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px,${dy}px) scale(${k})`, opacity: .9 }], { duration: 600, easing: 'ease-out' }); an.onfinish = an.oncancel = done; } catch (e) { el.remove(); }
+}
 function connect() {
   clearTimeout(rt); if (ws) { ws.onclose = ws.onmessage = ws.onopen = null; ws.close(); }
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
@@ -62,7 +90,7 @@ function connect() {
     if (m.t === 'ver') { if (window.__ver && window.__ver !== m.v) return location.reload(); window.__ver = m.v; return; }
     if (m.t !== 'state') dbg('msg', { m: m.t });
     if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
-    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); dbg('state', { keep }); S = m; (m.undo || []).forEach((u, i) => { undoUntil[i] = u ? Date.now() + u.left : 0; }); outbox.forEach(optimistic); if (!keep) sel = null; render(); paint(); } // keep the selection when only the other board moved
+    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); dbg('state', { keep }); const caps = findCaps(m); S = m; (m.undo || []).forEach((u, i) => { undoUntil[i] = u ? Date.now() + u.left : 0; }); outbox.forEach(optimistic); if (!keep) sel = null; render(); paint(); caps.forEach(flyCap); } // keep the selection when only the other board moved
     else if (m.t === 'created') openGame(m.gid);
     else if (m.t === 'gone') { gid = null; S = null; outbox = []; location.hash = ''; if (m.by) toast('Гульню выдаліў ' + m.by); render(); }
     else if (m.t === 'err') { toast(m.msg); report('server: ' + m.msg); }

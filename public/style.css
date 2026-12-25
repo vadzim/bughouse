@@ -56,3 +56,5 @@ h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:16px 0 6px;color:#a
 .seat select{width:100%;min-width:0;padding:6px 4px}
 .pcs{font-size:30px;line-height:1}.pcs.w{color:#fff}.pcs.b{color:#000;text-shadow:0 0 2px #fff,0 0 1px #fff}
 .sum{text-align:center;margin:6px 0 10px;font-size:14px}
+.tp.bump{animation:bump .6s ease-out}.tp.bump sub{font-weight:700}
+@keyframes bump{0%{background:#7a5c00;transform:scale(1.35)}100%{transform:none}}
