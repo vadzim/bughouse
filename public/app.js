@@ -27,6 +27,7 @@ function connect() {
   ws.onopen = () => { $('#toast').innerHTML = ''; if (myName) { send({ t: 'hello', id: myId, name: myName }); if (gid) send({ t: 'open', gid }); } };
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (m.t === 'ver') { if (window.__ver && window.__ver !== m.v) return location.reload(); window.__ver = m.v; return; }
     if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
     else if (m.t === 'state' && m.gid === gid) { S = m; sel = null; render(); }
     else if (m.t === 'created') openGame(m.gid);

@@ -51,6 +51,7 @@ const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 const clean = s => String(s || '').replace(/[<>]/g, '').trim().slice(0, 20);
 const BOTS = [1, 2, 3].map(n => ({ id: 'bot:' + n, name: '🤖 Бот ' + n }));
 const isBot = id => String(id).startsWith('bot:');
+const BOOT = String(Date.now()); // changes on every (re)deploy; clients reload on mismatch
 const onlineIds = () => new Set([...clients.values()].map(c => c.id).concat(BOTS.map(b => b.id)));
 const pick = a => a[Math.floor(Math.random() * a.length)];
 const botTimers = new Set();
@@ -99,6 +100,7 @@ const server = http.createServer((req, res) => {
   let f = url.pathname === '/' ? '/index.html' : url.pathname;
   f = path.join(PUB, path.normalize(f).replace(/^(\.\.[/\\])+/, ''));
   if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end('404'); }
+  res.setHeader('cache-control', 'no-cache');
   res.setHeader('content-type', MIME[path.extname(f)] || 'application/octet-stream');
   res.end(fs.readFileSync(f));
 });
@@ -115,7 +117,7 @@ wss.on('connection', ws => {
     if (m.t === 'hello') {
       const id = String(m.id || '').slice(0, 32), name = clean(m.name);
       if (!id || !name || me) return;
-      me = { ws, id, name, gid: null }; clients.add(me); users[id] = name; save(); return lobby();
+      me = { ws, id, name, gid: null }; clients.add(me); users[id] = name; save(); send(ws, { t: 'ver', v: BOOT }); return lobby();
     }
     if (!me) return;
     if (m.t === 'create') {
