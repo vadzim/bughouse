@@ -163,7 +163,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('pointermove', e => {
   if (!drag) return;
-  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 16) {
     drag.moved = true; const g = document.createElement('div'); g.id = 'ghost'; g.innerHTML = drag.html; document.body.append(g); drag.ghost = g;
   }
   if (drag.ghost) { drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px'; }
@@ -174,7 +174,7 @@ document.addEventListener('pointerup', e => {
   if (!d.moved || !sel) return;
   const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
   if (cell && +cell.dataset.b === sel.b && targets().includes(+cell.dataset.s)) act(+cell.dataset.s);
-  else { sel = null; paint(); }
+  else if (!(cell && +cell.dataset.b === sel.b && +cell.dataset.s === sel.from)) { sel = null; paint(); } // released back on its own square (finger jitter): keep the selection
 });
 
 render(); connect();
