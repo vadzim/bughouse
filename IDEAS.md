@@ -7,3 +7,6 @@
   saved in localStorage; anyone who has the log can resume the game, bots run in one player's browser.
 - Weak spot: on mobile networks some peers can't connect without a TURN relay (a server again), and
   reconnecting on a train is worse than WebSocket to one server. Possible hybrid: Pages + P2P, our server only as fallback.
+- Free TURN exists and chess traffic is tiny (kilobytes per game): Cloudflare Realtime TURN (1000 GB/month free tier,
+  stun.cloudflare.com free), Metered Open Relay (20 GB/month, free account + API key). So the weak spot is solvable for free;
+  the TURN credentials would have to be fetched or embedded in the static page.
