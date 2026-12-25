@@ -13,6 +13,7 @@ const DATA = process.env.DATA_DIR || '/data', FILE = path.join(DATA, 'state.json
 const games = new Map(); // gid -> { game, touched }
 const users = {}; // id -> name
 let timer = null;
+const HINTS = { 'not your turn': 'Зараз ход суперніка', illegal: 'Такі ход немагчымы' };
 function logErr(o) {
   console.error('error', JSON.stringify(o));
   try { fs.mkdirSync(DATA, { recursive: true }); fs.appendFileSync(path.join(DATA, 'errors.log'), JSON.stringify({ ts: new Date().toISOString(), ...o }) + '\n'); } catch {}
@@ -103,7 +104,7 @@ wss.on('connection', ws => {
     if (m.t === 'move') err = g.move(me.id, { board: m.board | 0, from: m.from | 0, to: m.to | 0, promo: m.promo || null });
     else if (m.t === 'drop') err = g.drop(me.id, { board: m.board | 0, piece: String(m.piece), to: m.to | 0 });
     else if (m.t === 'again') { if (g.over && g.seatOf(me.id)) { const s = g.seats; g.reset(); g.assign(s); } }
-    if (err) send(ws, { t: 'err', msg: err });
+    if (err) send(ws, { t: 'hint', msg: HINTS[err] || err }); // expected rule rejections are hints, not errors
     r.touched = Date.now(); save(); pushGame(me.gid); if (g.over) lobby();
   };
   ws.on('close', () => { if (!me) return; clients.delete(me); lobby(); for (const gid of games.keys()) pushGame(gid); });

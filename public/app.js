@@ -32,6 +32,7 @@ function connect() {
     else if (m.t === 'created') openGame(m.gid);
     else if (m.t === 'gone') { gid = null; S = null; location.hash = ''; render(); }
     else if (m.t === 'err') { toast(m.msg); report('server: ' + m.msg); }
+    else if (m.t === 'hint') toast(m.msg);
     else if (m.t === 'oops') oops();
   };
   ws.onclose = () => { $('#toast').innerHTML = '<span>Перападключэнне…</span>'; setTimeout(connect, 1000); };
@@ -169,7 +170,7 @@ document.addEventListener('pointerdown', e => {
   if (!cell) return;
   const b = +cell.dataset.b, s = +cell.dataset.s, p = S.boards[b].sq[s];
   if (sel && sel.b === b && targets().includes(s)) return act(s);
-  if (p && myTurn(b) && p[0] === S.me[2]) { sel = { b, from: s }; startDrag(e, cell.innerHTML); paint(); cell.querySelector('.pc').classList.add('drag'); } else { sel = null; paint(); }
+  if (p && myTurn(b) && p[0] === S.me[2]) { sel = { b, from: s }; startDrag(e, cell.innerHTML); paint(); cell.querySelector('.pc').classList.add('drag'); } else { sel = null; paint(); if (p && S.me && p[0] === S.me[2] && S.started && !S.over) toast('Зараз ход суперніка'); }
 });
 document.addEventListener('pointermove', e => {
   if (!drag) return;
@@ -184,7 +185,7 @@ document.addEventListener('pointerup', e => {
   if (!d.moved || !sel) return;
   const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
   if (cell && +cell.dataset.b === sel.b && targets().includes(+cell.dataset.s)) act(+cell.dataset.s);
-  else { sel = null; paint(); }
+  else { sel = null; paint(); if (p && S.me && p[0] === S.me[2] && S.started && !S.over) toast('Зараз ход суперніка'); }
 });
 
 render(); connect();
