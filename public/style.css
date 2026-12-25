@@ -64,5 +64,5 @@ h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:16px 0 6px;color:va
 .grid4 .tl{grid-column:1/-1;text-align:center;font-size:13px;font-weight:600}
 .grid4 .vs.x{font-size:24px;line-height:1}
 .modes{display:flex;gap:6px;margin:4px 0}.modes button{flex:1;padding:8px 4px}
-.grid4.duel{grid-template-columns:1fr 36px 1fr}
+.grid4.duel{grid-template-columns:1fr;max-width:260px;margin:4px auto} /* opponents one above the other, like on a board */
 .tray.taken{gap:0;font-size:15px;flex-wrap:nowrap;opacity:.85}.pc.cap{font-size:15px;line-height:1}
