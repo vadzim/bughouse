@@ -160,7 +160,7 @@ function renderLobby() {
   const sels = `<div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
   <div class="tl t1">Каманда 1</div>
   ${card('A-w')}<div class="vs">🤝</div>${card('B-b')}
-  <div class="vs">⚔ ↕</div><div></div><div class="vs">⚔ ↕</div>
+  <div class="vs x">⚔️</div><div></div><div class="vs x">⚔️</div>
   ${card('A-b')}<div class="vs">🤝</div>${card('B-w')}
   <div class="tl t2">Каманда 2</div></div>
   <div class="sum"><b class="t1">${nm('A-w')} і ${nm('B-b')}</b> 🤝 супраць 🤝 <b class="t2">${nm('A-b')} і ${nm('B-w')}</b></div>`;
