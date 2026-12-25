@@ -91,6 +91,11 @@ function pushGame(gid) {
 }
 
 const server = http.createServer((req, res) => {
+  if (req.method === 'POST' && req.url === '/api/dbg') { // temporary client debug trace -> /data/debug.log
+    let b = ''; req.on('data', d => { if ((b += d).length > 65536) req.destroy(); });
+    req.on('end', () => { try { fs.appendFileSync(path.join(DATA, 'debug.log'), b.trim() + '\n'); } catch {} res.statusCode = 204; res.end(); });
+    return;
+  }
   if (req.method === 'POST' && req.url === '/api/error') {
     let b = ''; req.on('data', d => { if ((b += d).length > 16384) req.destroy(); });
     req.on('end', () => { try { logErr({ src: 'client', ...JSON.parse(b) }); } catch { logErr({ src: 'client', raw: b.slice(0, 500) }); } res.statusCode = 204; res.end(); });

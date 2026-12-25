@@ -15,6 +15,10 @@ const TEAMS = [['A-w', 'B-b'], ['A-b', 'B-w']];
 
 let ws, L = { online: [], games: [] }, S = null, gid = (location.hash.match(/g=(\w+)/) || [])[1] || null;
 let sel = null, drag = null, pick = {};
+// temporary debug trace (owner asked): selection changes, touches, state messages -> /api/dbg
+const DBG = []; const dbg = (ev, o = {}) => DBG.push(JSON.stringify({ t: Date.now() % 100000, u: myId?.slice(0, 6), ev, sel: sel && (sel.from ?? sel.drop), ...o }));
+setInterval(() => { if (DBG.length) navigator.sendBeacon('/api/dbg', DBG.splice(0).join('\n')); }, 1000);
+['pointerdown', 'pointerup', 'pointercancel', 'touchstart', 'touchend', 'touchcancel', 'click', 'contextmenu'].forEach(n => document.addEventListener(n, e => dbg(n, { x: e.clientX | 0, y: e.clientY | 0, tg: (e.target.className || e.target.tagName || '').toString().slice(0, 20), pt: e.pointerType }), true));
 const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 const report = (msg, stack = '') => { try { fetch('/api/error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ msg: String(msg), stack: String(stack), url: location.href, ua: navigator.userAgent, game: gid, user: myId }) }); } catch {} };
 const oops = () => toast('Нешта пайшло не так — ужо выпраўляем');
@@ -28,8 +32,9 @@ function connect() {
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.t === 'ver') { if (window.__ver && window.__ver !== m.v) return location.reload(); window.__ver = m.v; return; }
+    if (m.t !== 'state') dbg('msg', { m: m.t });
     if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
-    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); S = m; if (!keep) sel = null; render(); } // keep the selection when only the other board moved
+    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); dbg('state', { keep }); S = m; if (!keep) sel = null; render(); paint(); } // keep the selection when only the other board moved
     else if (m.t === 'created') openGame(m.gid);
     else if (m.t === 'gone') { gid = null; S = null; location.hash = ''; render(); }
     else if (m.t === 'err') { toast(m.msg); report('server: ' + m.msg); }
@@ -38,7 +43,7 @@ function connect() {
   };
   ws.onclose = () => { $('#toast').innerHTML = '<span>Перападключэнне…</span>'; setTimeout(connect, 1000); };
 }
-function openGame(g) { gid = g; S = null; sel = null; location.hash = 'g=' + g; send({ t: 'open', gid: g }); render(); }
+function openGame(g) { dbg('open', { g }); gid = g; S = null; sel = null; location.hash = 'g=' + g; send({ t: 'open', gid: g }); render(); }
 function lobbyBack() { gid = null; S = null; location.hash = ''; send({ t: 'close' }); render(); }
 window.addEventListener('hashchange', () => { const g = (location.hash.match(/g=(\w+)/) || [])[1] || null; if (g !== gid) (g ? openGame(g) : lobbyBack()); });
 
@@ -149,7 +154,7 @@ function act(s) {
       document.body.append(d);
     } else send({ t: 'move', board: b, from, to: s });
   }
-  sel = null; paint();
+  dbg('act-reset'); sel = null; paint();
 }
 const startDrag = (e, html) => { drag = { x: e.clientX, y: e.clientY, html, moved: false, ghost: null }; };
 document.addEventListener('pointerdown', e => {
@@ -159,7 +164,7 @@ document.addEventListener('pointerdown', e => {
   if (!cell) return;
   const b = +cell.dataset.b, s = +cell.dataset.s, p = S.boards[b].sq[s];
   if (sel && sel.b === b && targets().includes(s)) return act(s);
-  if (p && myTurn(b) && p[0] === S.me[2]) { sel = { b, from: s }; startDrag(e, cell.innerHTML); paint(); cell.querySelector('.pc').classList.add('drag'); } else { sel = null; paint(); if (p && S.me && p[0] === S.me[2] && S.started && !S.over) toast('Зараз ход суперніка'); }
+  if (p && myTurn(b) && p[0] === S.me[2]) { sel = { b, from: s }; dbg('select', { s }); startDrag(e, cell.innerHTML); paint(); cell.querySelector('.pc').classList.add('drag'); } else { dbg('down-reset', { s, p, my: myTurn(b) }); sel = null; paint(); if (p && S.me && p[0] === S.me[2] && S.started && !S.over) toast('Зараз ход суперніка'); }
 });
 document.addEventListener('pointermove', e => {
   if (!drag) return;
@@ -174,7 +179,7 @@ document.addEventListener('pointerup', e => {
   if (!d.moved || !sel) return;
   const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
   if (cell && +cell.dataset.b === sel.b && targets().includes(+cell.dataset.s)) act(+cell.dataset.s);
-  else if (!(cell && +cell.dataset.b === sel.b && +cell.dataset.s === sel.from)) { sel = null; paint(); } // released back on its own square (finger jitter): keep the selection
+  else if (!(cell && +cell.dataset.b === sel.b && +cell.dataset.s === sel.from)) { dbg('up-reset', { cs: cell?.dataset.s }); sel = null; paint(); } // released back on its own square (finger jitter): keep the selection
 });
 
 render(); connect();
