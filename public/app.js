@@ -1,0 +1,185 @@
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ck = k => (document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)')) || [])[1];
+const setck = (k, v) => (document.cookie = `${k}=${v}; max-age=31536000; path=/; samesite=lax`);
+if (!ck('bh_id')) setck('bh_id', [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join(''));
+const myId = ck('bh_id');
+let myName = ck('bh_name') ? decodeURIComponent(ck('bh_name')) : '';
+
+const SEATS = ['A-w', 'A-b', 'B-w', 'B-b'];
+const seatLabel = s => `Дошка ${s[0] === 'A' ? 'А' : 'Б'} · ${s[2] === 'w' ? 'белыя' : 'чорныя'}`;
+const G = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+const glyph = t => G[t] + '︎';
+const opp = c => (c === 'w' ? 'b' : 'w');
+const TEAMS = [['A-w', 'B-b'], ['A-b', 'B-w']];
+
+let ws, L = { online: [], games: [] }, S = null, gid = (location.hash.match(/g=(\w+)/) || [])[1] || null;
+let sel = null, drag = null, recvAt = 0, pick = {};
+const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+const toast = t => { $('#toast').innerHTML = `<span>${esc(t)}</span>`; setTimeout(() => ($('#toast').innerHTML = ''), 2500); };
+
+function connect() {
+  ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  ws.onopen = () => { if (myName) { send({ t: 'hello', id: myId, name: myName }); if (gid) send({ t: 'open', gid }); } };
+  ws.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
+    else if (m.t === 'state' && m.gid === gid) { S = m; recvAt = performance.now(); sel = null; render(); }
+    else if (m.t === 'created') openGame(m.gid);
+    else if (m.t === 'gone') { gid = null; S = null; location.hash = ''; render(); }
+    else if (m.t === 'err') toast(m.msg);
+  };
+  ws.onclose = () => setTimeout(connect, 1000);
+}
+function openGame(g) { gid = g; S = null; sel = null; location.hash = 'g=' + g; send({ t: 'open', gid: g }); render(); }
+function lobbyBack() { gid = null; S = null; location.hash = ''; send({ t: 'close' }); render(); }
+window.addEventListener('hashchange', () => { const g = (location.hash.match(/g=(\w+)/) || [])[1] || null; if (g !== gid) (g ? openGame(g) : lobbyBack()); });
+
+const mine = g => SEATS.some(s => g.seats[s]?.id === myId);
+const gameTitle = g => TEAMS.map(t => t.map(s => esc(g.seats[s].name)).join(' + ')).join(' vs ');
+
+function render() {
+  const app = $('#app');
+  if (!myName) {
+    app.innerHTML = `<div class="wrap"><h1>Шведскія шахматы</h1><p><input id="nm" placeholder="Імя" maxlength="20" autofocus> <button id="go">Далей</button></p></div>`;
+    const go = () => { const v = $('#nm').value.trim(); if (!v) return; myName = v; setck('bh_name', encodeURIComponent(v)); send({ t: 'hello', id: myId, name: v }); if (gid) send({ t: 'open', gid }); render(); };
+    $('#go').onclick = go; $('#nm').onkeydown = e => e.key === 'Enter' && go();
+    return;
+  }
+  if (gid) return renderGame();
+  renderLobby();
+}
+
+function renderLobby() {
+  const my = L.games.filter(mine), other = L.games.filter(g => !mine(g));
+  const ids = L.online.map(p => p.id);
+  SEATS.forEach((s, i) => { if (!ids.includes(pick[s]) || SEATS.some(o => o !== s && pick[o] === pick[s] && SEATS.indexOf(o) < i)) pick[s] = undefined; });
+  const used = new Set(Object.values(pick).filter(Boolean));
+  SEATS.forEach(s => { if (!pick[s]) { const p = L.online.find(p => !used.has(p.id)); if (p) { pick[s] = p.id; used.add(p.id); } } });
+  const gl = (arr, tag) => arr.map(g => `<button class="sec" data-g="${g.gid}"><span class="dot ${g.over ? '' : 'on'}"></span><span style="flex:1">${gameTitle(g)}</span><span class="tag">${g.over ? 'скончана' : tag}</span></button>`).join('') || '<div class="tag">пуста</div>';
+  const sels = SEATS.map(s => `<div class="sel"><label>${seatLabel(s)}</label><select data-s="${s}">${L.online.map(p => `<option value="${p.id}" ${pick[s] === p.id ? 'selected' : ''}>${esc(p.name)}${p.id === myId ? ' (я)' : ''}</option>`).join('')}</select></div>`).join('');
+  $('#app').innerHTML = `<div class="wrap"><h1>Шведскія шахматы <span class="tag">${esc(myName)}</span></h1>
+  <h2>Мае гульні</h2><div class="list">${gl(my, 'мая')}</div>
+  <h2>Новая гульня (3+0)</h2>${sels}<button id="mk" ${L.online.length < 4 ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < 4 ? '<div class="tag">Патрэбна 4 чалавекі ў анлайне</div>' : ''}
+  <h2>Анлайн (${L.online.length})</h2><div class="list">${L.online.map(p => `<div><span class="dot on"></span>${esc(p.name)}</div>`).join('')}</div>
+  <h2>Іншыя гульні (глядзець)</h2><div class="list">${gl(other, 'глядач')}</div></div>`;
+  document.querySelectorAll('[data-g]').forEach(b => (b.onclick = () => openGame(b.dataset.g)));
+  document.querySelectorAll('select[data-s]').forEach(el => (el.onchange = () => { pick[el.dataset.s] = el.value; renderLobby(); }));
+  $('#mk').onclick = () => send({ t: 'create', seats: pick });
+}
+
+function bottomColor(b) {
+  if (!S.me) return b === 0 ? 'w' : 'b';
+  return S.me[0] === 'AB'[b] ? S.me[2] : opp(S.me[2]);
+}
+const myTurn = b => S.started && !S.over && S.me && S.me[0] === 'AB'[b] && S.boards[b].turn === S.me[2];
+
+function fmt(ms) {
+  ms = Math.max(0, ms); const s = ms / 1000;
+  if (s < 10) return `0:0${s.toFixed(1)}`;
+  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+}
+function row(b, c, small) {
+  const seat = `${'AB'[b]}-${c}`, own = S.me === seat && !S.over;
+  const turn = S.started && !S.over && S.boards[b].turn === c;
+  const tray = 'QRBNP'.split('').filter(t => S.reserve[seat][t] > 0).map(t => `<span class="tp ${own && myTurn(b) ? 'mine' : ''}" data-b="${b}" data-t="${t}"><span class="pc ${c}">${glyph(t)}</span><sub>${S.reserve[seat][t]}</sub></span>`).join('');
+  return `<div class="row ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}</span><span class="clk" data-b="${b}" data-c="${c}"></span><span class="tray">${tray}</span></div>`;
+}
+function boardHtml(b) {
+  const bc = bottomColor(b), bd = S.boards[b], cells = [];
+  for (let i = 0; i < 64; i++) {
+    const r = bc === 'w' ? 7 - (i >> 3) : i >> 3, f = bc === 'w' ? i & 7 : 7 - (i & 7), s = r * 8 + f, p = bd.sq[s];
+    const cl = ['sq', (r + f) % 2 ? 'l' : 'd', S.last[b] && S.last[b].includes(s) ? 'last' : '', bd.check === s ? 'chk' : ''].join(' ');
+    cells.push(`<div class="${cl}" data-b="${b}" data-s="${s}">${p ? `<span class="pc ${p[0]}">${glyph(p[1])}</span>` : ''}</div>`);
+  }
+  return `<div class="board" data-b="${b}">${cells.join('')}</div>`;
+}
+function panel(b, cls) {
+  const bc = bottomColor(b);
+  return `<div class="panel ${cls}">${row(b, opp(bc), cls === 'small')}${boardHtml(b)}${row(b, bc, cls === 'small')}</div>`;
+}
+function overText() {
+  const o = S.over; if (!o) return '';
+  const names = TEAMS[o.winner].map(s => S.seats[s]).join(' + ');
+  return `${o.reason === 'mate' ? 'Мат' : 'Скончыўся час'} на дошцы ${'АБ'[o.board]}. Перамагла каманда: ${esc(names)}`;
+}
+function bar() {
+  const mg = L.games.filter(g => mine(g) && g.gid !== gid);
+  return `<div class="bar"><button class="sec" id="back">← Гульні</button>${mg.length ? `<select id="sw"><option>Іншая гульня…</option>${mg.map(g => `<option value="${g.gid}">${gameTitle(g).replace(/<[^>]*>/g, '')}</option>`).join('')}</select>` : ''}<span class="st">${S ? (S.me ? seatLabel(S.me) : 'глядач') : ''}</span></div>`;
+}
+function renderBar() { const el = $('#bar'); if (el) { el.innerHTML = bar(); wireBar(); } }
+function wireBar() { $('#back').onclick = lobbyBack; const sw = $('#sw'); if (sw) sw.onchange = () => sw.value.length > 5 && openGame(sw.value); }
+function renderGame() {
+  if (!S) { $('#app').innerHTML = `<div id="bar">${bar()}</div><div class="wrap">Загрузка…</div>`; return wireBar(); }
+  const order = S.me ? [1 - 'AB'.indexOf(S.me[0]), 'AB'.indexOf(S.me[0])] : [0, 1];
+  const cls = S.me ? ['small', 'main'] : ['half', 'half'];
+  const over = S.over ? `<div class="over">${overText()}${S.me ? ' <button id="again">Яшчэ раз</button>' : ''}</div>` : '';
+  $('#app').innerHTML = `<div id="bar">${bar()}</div>${over}<div id="boards">${order.map((b, i) => panel(b, cls[i])).join('')}</div>`;
+  wireBar(); const ag = $('#again'); if (ag) ag.onclick = () => send({ t: 'again' });
+  tickClocks();
+}
+function tickClocks() {
+  if (!S) return;
+  const dt = S.started && !S.over ? performance.now() - recvAt : 0;
+  document.querySelectorAll('.clk').forEach(el => {
+    const b = +el.dataset.b, c = el.dataset.c;
+    el.textContent = fmt(S.clocks[b][c] - (S.boards[b].turn === c ? dt : 0));
+  });
+}
+setInterval(tickClocks, 100);
+
+// ---- interaction: tap-tap or drag ----
+function targets() {
+  if (!sel) return [];
+  const bd = S.boards[sel.b];
+  return sel.drop ? bd.drops[sel.drop] || [] : bd.legal.filter(m => m[0] === sel.from).map(m => m[1]);
+}
+function paint() {
+  document.querySelectorAll('.sq.sel,.sq.tgt,.tp.sel,.pc.drag').forEach(e => e.classList.remove('sel', 'tgt', 'drag'));
+  if (!sel) return;
+  const cell = s => document.querySelector(`.sq[data-b="${sel.b}"][data-s="${s}"]`);
+  if (sel.from != null) { cell(sel.from).classList.add('sel'); }
+  else document.querySelector(`.tp[data-b="${sel.b}"][data-t="${sel.drop}"]`)?.classList.add('sel');
+  targets().forEach(s => cell(s)?.classList.add('tgt'));
+}
+function act(s) {
+  const { b } = sel;
+  if (sel.drop) send({ t: 'drop', board: b, piece: sel.drop, to: s });
+  else {
+    const p = S.boards[b].sq[sel.from], from = sel.from;
+    if (p[1] === 'P' && (s >> 3 === 0 || s >> 3 === 7)) {
+      const c = p[0], d = document.createElement('div'); d.id = 'promo';
+      d.innerHTML = 'QRBN'.split('').map(t => `<button data-t="${t}">${glyph(t)}</button>`).join('');
+      d.onclick = e => { const t = e.target.closest('button')?.dataset.t; d.remove(); if (t) send({ t: 'move', board: b, from, to: s, promo: t }); };
+      document.body.append(d);
+    } else send({ t: 'move', board: b, from, to: s });
+  }
+  sel = null; paint();
+}
+const startDrag = (e, html) => { drag = { x: e.clientX, y: e.clientY, html, moved: false, ghost: null }; };
+document.addEventListener('pointerdown', e => {
+  if (!S || e.target.closest('button,select')) return;
+  const tp = e.target.closest('.tp.mine'), cell = e.target.closest('.sq');
+  if (tp) { sel = { b: +tp.dataset.b, drop: tp.dataset.t }; startDrag(e, tp.querySelector('.pc').outerHTML); return paint(); }
+  if (!cell) return;
+  const b = +cell.dataset.b, s = +cell.dataset.s, p = S.boards[b].sq[s];
+  if (sel && sel.b === b && targets().includes(s)) return act(s);
+  if (p && myTurn(b) && p[0] === S.me[2]) { sel = { b, from: s }; startDrag(e, cell.innerHTML); paint(); cell.querySelector('.pc').classList.add('drag'); } else { sel = null; paint(); }
+});
+document.addEventListener('pointermove', e => {
+  if (!drag) return;
+  if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) {
+    drag.moved = true; const g = document.createElement('div'); g.id = 'ghost'; g.innerHTML = drag.html; document.body.append(g); drag.ghost = g;
+  }
+  if (drag.ghost) { drag.ghost.style.left = e.clientX + 'px'; drag.ghost.style.top = e.clientY + 'px'; }
+});
+document.addEventListener('pointerup', e => {
+  if (!drag) return;
+  const d = drag; drag = null; d.ghost?.remove();
+  if (!d.moved || !sel) return;
+  const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('.sq');
+  if (cell && +cell.dataset.b === sel.b && targets().includes(+cell.dataset.s)) act(+cell.dataset.s);
+  else { sel = null; paint(); }
+});
+
+render(); connect();
