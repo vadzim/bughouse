@@ -160,8 +160,9 @@ function renderLobby() {
   const nm = s => { const p = L.online.find(p => p.id === pick[s]); return p ? esc(p.name.replace('🤖 ', '')) : '?'; };
   const card = s => `<div class="seat t${s === 'A-w' || s === 'B-b' ? 1 : 2}"><span class="pcs ${s[2]}">${s[2] === 'w' ? '♔' : '♚'}</span><select data-s="${s}">${L.online.map(p => `<option value="${p.id}" ${pick[s] === p.id ? 'selected' : ''}>${esc(p.name)}${p.id === myId ? ' (я)' : ''}</option>`).join('')}</select></div>`;
   const sw = `<div class="modes"><button class="${mode === 'bug' ? '' : 'sec'}" data-m="bug">Шведскія (2×2)</button><button class="${mode === 'duel' ? '' : 'sec'}" data-m="duel">Адзін на адзін</button></div>`;
-  const sels = mode === 'duel' ? `<div class="grid4 duel">${card('A-b')}<div class="vs x">⚔️</div>${card('A-w')}</div>
-  <div class="sum"><b>${nm('A-w')}</b> ⚔️ <b>${nm('A-b')}</b></div>` : `<div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
+  const sels = mode === 'duel' ? `<div class="grid4 duel"><div class="bt">Дошка</div>
+  ${card('A-b')}<div class="vs x">⚔️</div>${card('A-w')}</div>
+  <div class="sum"><b class="t2">${nm('A-b')}</b> ⚔️ <b class="t1">${nm('A-w')}</b></div>` : `<div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
   <div class="tl t1">Каманда 1</div>
   ${card('A-w')}<div class="vs">🤝</div>${card('B-b')}
   <div class="vs x">⚔️</div><div></div><div class="vs x">⚔️</div>

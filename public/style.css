@@ -63,6 +63,7 @@ h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:16px 0 6px;color:va
 
 .grid4 .tl{grid-column:1/-1;text-align:center;font-size:13px;font-weight:600}
 .grid4 .vs.x{font-size:24px;line-height:1}
-.modes{display:flex;gap:6px;margin:4px 0}.modes button{flex:1;padding:8px 4px}
-.grid4.duel{grid-template-columns:1fr;max-width:260px;margin:4px auto} /* opponents one above the other, like on a board */
+.modes{display:flex;margin:4px 0 10px;border:1px solid var(--btn);border-radius:10px;overflow:hidden}.modes button{flex:1;padding:9px 4px;border:0;border-radius:0}.modes button.sec{background:var(--panel);color:var(--fg)}.modes button+button{border-left:1px solid var(--btn)}
+.bar button,.bar select{padding:6px 10px;font-size:14px}
 .tray.taken{gap:0;font-size:15px;flex-wrap:nowrap;opacity:.85}.pc.cap{font-size:15px;line-height:1}
+.grid4.duel{grid-template-columns:1fr}
