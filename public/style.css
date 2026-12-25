@@ -12,8 +12,8 @@ h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:16px 0 6px;color:va
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--dot);flex:none}.dot.on{background:#4c4}
 .tag{color:var(--tag);font-size:12px}
 .sel{display:flex;gap:8px;align-items:center;margin:4px 0}.sel label{flex:1}.sel select{flex:1.4}
-.bar{display:flex;gap:8px;align-items:center;padding:6px 8px;flex-wrap:wrap}.bar .st{flex:1;font-size:14px}
-#boards{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 0 12px}
+.bar{display:flex;gap:8px;align-items:center;padding:8px;flex-wrap:wrap}.bar .st{flex:1 0 100%;font-size:13px;color:var(--muted);line-height:16px}
+#boards{display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 0 16px}
 .panel{--s:min(98vw,calc(100dvh - 300px))}
 .panel.small{--s:min(69vw,36dvh)}
 .panel.half{--s:min(98vw,calc((100dvh - 190px)/2))}
