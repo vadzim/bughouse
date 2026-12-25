@@ -142,6 +142,12 @@ wss.on('connection', ws => {
       lobby(); send(ws, { t: 'created', gid }); return botKick(gid);
     }
     if (m.t === 'open') { me.gid = games.has(m.gid) ? m.gid : null; return me.gid ? pushGame(me.gid) : send(ws, { t: 'gone' }); }
+    if (m.t === 'delete') {
+      const r = games.get(m.gid); if (!r || !r.game.seatOf(me.id)) return;
+      games.delete(m.gid); save();
+      for (const c of clients) if (c.gid === m.gid) { c.gid = null; send(c.ws, { t: 'gone', by: me.name }); }
+      return lobby();
+    }
     if (m.t === 'close') { me.gid = null; return; }
     const r = games.get(me.gid); if (!r) return;
     const g = r.game; let err = null;
