@@ -13,7 +13,7 @@ h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:16px 0 6px;color:#a
 .bar{display:flex;gap:8px;align-items:center;padding:6px 8px;flex-wrap:wrap}.bar .st{flex:1;font-size:14px}
 #boards{display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 0 12px}
 .panel{--s:min(98vw,calc(100dvh - 300px))}
-.panel.small{--s:min(46vw,24dvh)}
+.panel.small{--s:min(69vw,36dvh)}
 .panel.half{--s:min(98vw,calc((100dvh - 190px)/2))}
 .panel{width:var(--s)}
 .row{display:flex;align-items:center;gap:6px;height:30px;font-size:13px;overflow:hidden;white-space:nowrap}
