@@ -102,10 +102,16 @@ function renderLobby() {
   const used = new Set(Object.values(pick).filter(Boolean));
   SEATS.forEach(s => { if (!pick[s]) { const p = L.online.find(p => !used.has(p.id)); if (p) { pick[s] = p.id; used.add(p.id); } } });
   const gl = (arr, tag) => arr.map(g => `<button class="sec" data-g="${g.gid}"><span class="dot ${g.over ? '' : 'on'}"></span><span style="flex:1">${gameTitle(g)}</span><span class="tag">${g.over ? 'скончана' : tag}</span></button>`).join('') || '<div class="tag">пуста</div>';
-  const sels = SEATS.map(s => `<div class="sel"><label>${seatLabel(s)}</label><select data-s="${s}">${L.online.map(p => `<option value="${p.id}" ${pick[s] === p.id ? 'selected' : ''}>${esc(p.name)}${p.id === myId ? ' (я)' : ''}</option>`).join('')}</select></div>`).join('');
+  const nm = s => { const p = L.online.find(p => p.id === pick[s]); return p ? esc(p.name.replace('🤖 ', '')) : '?'; };
+  const card = s => `<div class="seat t${s === 'A-w' || s === 'B-b' ? 1 : 2}"><span class="pcs ${s[2]}">${s[2] === 'w' ? '♔' : '♚'}</span><select data-s="${s}">${L.online.map(p => `<option value="${p.id}" ${pick[s] === p.id ? 'selected' : ''}>${esc(p.name)}${p.id === myId ? ' (я)' : ''}</option>`).join('')}</select></div>`;
+  const sels = `<div class="teams"><span class="t1">Каманда 1: ♔ А + ♚ Б</span><span class="t2">Каманда 2: ♚ А + ♔ Б</span></div>
+  <div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
+  ${card('A-b')}<div class="vs">⚔<br>↕</div>${card('B-w')}
+  ${card('A-w')}<div class="vs">⚔<br>↕</div>${card('B-b')}</div>
+  <div class="sum"><b class="t1">${nm('A-w')} і ${nm('B-b')}</b> 🤝 супраць 🤝 <b class="t2">${nm('A-b')} і ${nm('B-w')}</b></div>`;
   $('#app').innerHTML = `<div class="wrap"><h1>Шведскія шахматы <span class="tag">${esc(myName)}</span></h1>
   <h2>Мае гульні</h2><div class="list">${gl(my, 'мая')}</div>
-  <h2>Новая гульня (3+0)</h2>${sels}<button id="mk" ${L.online.length < 4 ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < 4 ? '<div class="tag">Патрэбна 4 чалавекі</div>' : ''}
+  <h2>Новая гульня</h2>${sels}<button id="mk" ${L.online.length < 4 ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < 4 ? '<div class="tag">Патрэбна 4 чалавекі</div>' : ''}
   <h2>Людзі (${L.online.length})</h2><div class="list">${L.online.map(p => `<div><span class="dot ${p.on ? 'on' : ''}"></span>${p.bot ? "🤖 " : ""}${esc(p.name.replace("🤖 ", ""))}${p.on ? '' : ` <span class="tag">быў ${p.ago} хв таму</span>`}</div>`).join('')}</div>
   <h2>Іншыя гульні (глядзець)</h2><div class="list">${gl(other, 'глядач')}</div></div>`;
   document.querySelectorAll('[data-g]').forEach(b => (b.onclick = () => openGame(b.dataset.g)));

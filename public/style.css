@@ -46,3 +46,13 @@ h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:16px 0 6px;color:#a
 #net{display:none;position:fixed;top:6px;left:50%;transform:translateX(-50%);background:#a60;color:#fff;font-size:12px;padding:4px 10px;border-radius:12px;z-index:9;pointer-events:none;white-space:nowrap}
 #net.on{display:block}
 .pc.pend{opacity:.55}
+.teams{display:flex;justify-content:space-between;gap:8px;font-size:12px;margin:4px 0}
+.t1{color:#6cb4ff}.t2{color:#ffb454}
+.grid4{display:grid;grid-template-columns:1fr 28px 1fr;gap:6px;align-items:center;margin:4px 0}
+.grid4 .bt{text-align:center;font-weight:600;font-size:13px}
+.grid4 .vs{text-align:center;font-size:13px;line-height:1.1;color:#9ab}
+.seat{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:10px;border:2px solid}
+.seat.t1{border-color:#6cb4ff;background:#6cb4ff18}.seat.t2{border-color:#ffb454;background:#ffb45418}
+.seat select{width:100%;min-width:0;padding:6px 4px}
+.pcs{font-size:30px;line-height:1}.pcs.w{color:#fff}.pcs.b{color:#000;text-shadow:0 0 2px #fff,0 0 1px #fff}
+.sum{text-align:center;margin:6px 0 10px;font-size:14px}
