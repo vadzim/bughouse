@@ -34,7 +34,14 @@ function save() { // debounced; temp file + rename, never half-written
 try {
   const o = JSON.parse(fs.readFileSync(FILE, 'utf8'));
   Object.assign(users, o.users);
-  for (const r of o.games) games.set(r.gid, { game: new Game().load(r.game), touched: r.touched });
+  const test = n => String(n).startsWith('hubtest-'); // drop hub test data
+  for (const id of Object.keys(users)) if (test(users[id])) delete users[id];
+  for (const r of o.games) {
+    const ps = Object.values(r.game.seats || {});
+    if (ps.length && ps.every(p => test(p.name))) continue;
+    const { clock, cfg, ...d } = r.game; // old clock fields are dropped
+    games.set(r.gid, { game: new Game().load(d), touched: r.touched });
+  }
   console.log('restored', games.size, 'games');
 } catch (e) { if (e.code !== 'ENOENT') console.error('load failed', e.message); }
 const clients = new Set(); // { ws, id, name, gid }
@@ -93,7 +100,7 @@ wss.on('connection', ws => {
         if (!by.has(id) || ids.has(id)) return send(ws, { t: 'err', msg: 'Выберыце 4 розных людзей з анлайну' });
         ids.add(id); map[s] = { id, name: by.get(id) };
       }
-      const gid = randomBytes(4).toString('hex'), game = new Game({ minutes: 3, inc: 0 });
+      const gid = randomBytes(4).toString('hex'), game = new Game();
       game.assign(map); games.set(gid, { game, touched: Date.now() }); save();
       lobby(); return send(ws, { t: 'created', gid });
     }
@@ -109,12 +116,5 @@ wss.on('connection', ws => {
   };
   ws.on('close', () => { if (!me) return; clients.delete(me); lobby(); for (const gid of games.keys()) pushGame(gid); });
 });
-
-setInterval(() => {
-  for (const [gid, r] of games) {
-    if (r.game.tick()) { save(); pushGame(gid); lobby(); }
-    if (Date.now() - r.touched > 3 * 3600e3) { games.delete(gid); save(); }
-  }
-}, 250);
 
 server.listen(PORT, () => console.log('bughouse on :' + PORT));

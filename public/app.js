@@ -14,7 +14,7 @@ const opp = c => (c === 'w' ? 'b' : 'w');
 const TEAMS = [['A-w', 'B-b'], ['A-b', 'B-w']];
 
 let ws, L = { online: [], games: [] }, S = null, gid = (location.hash.match(/g=(\w+)/) || [])[1] || null;
-let sel = null, drag = null, recvAt = 0, pick = {};
+let sel = null, drag = null, pick = {};
 const send = o => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
 const report = (msg, stack = '') => { try { fetch('/api/error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ msg: String(msg), stack: String(stack), url: location.href, ua: navigator.userAgent, game: gid, user: myId }) }); } catch {} };
 const oops = () => toast('Нешта пайшло не так — ужо выпраўляем');
@@ -28,7 +28,7 @@ function connect() {
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
     if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
-    else if (m.t === 'state' && m.gid === gid) { S = m; recvAt = performance.now(); sel = null; render(); }
+    else if (m.t === 'state' && m.gid === gid) { S = m; sel = null; render(); }
     else if (m.t === 'created') openGame(m.gid);
     else if (m.t === 'gone') { gid = null; S = null; location.hash = ''; render(); }
     else if (m.t === 'err') { toast(m.msg); report('server: ' + m.msg); }
@@ -80,16 +80,11 @@ function bottomColor(b) {
 }
 const myTurn = b => S.started && !S.over && S.me && S.me[0] === 'AB'[b] && S.boards[b].turn === S.me[2];
 
-function fmt(ms) {
-  ms = Math.max(0, ms); const s = ms / 1000;
-  if (s < 10) return `0:0${s.toFixed(1)}`;
-  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-}
 function row(b, c, small) {
   const seat = `${'AB'[b]}-${c}`, own = S.me === seat && !S.over;
   const turn = S.started && !S.over && S.boards[b].turn === c;
   const tray = 'QRBNP'.split('').filter(t => S.reserve[seat][t] > 0).map(t => `<span class="tp ${own && myTurn(b) ? 'mine' : ''}" data-b="${b}" data-t="${t}"><span class="pc ${c}">${glyph(t)}</span><sub>${S.reserve[seat][t]}</sub></span>`).join('');
-  return `<div class="row ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}</span><span class="clk" data-b="${b}" data-c="${c}"></span><span class="tray">${tray}</span></div>`;
+  return `<div class="row ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}</span><span class="tray">${tray}</span></div>`;
 }
 function boardHtml(b) {
   const bc = bottomColor(b), bd = S.boards[b], cells = [];
@@ -107,7 +102,7 @@ function panel(b, cls) {
 function overText() {
   const o = S.over; if (!o) return '';
   const names = TEAMS[o.winner].map(s => S.seats[s]).join(' + ');
-  return `${o.reason === 'mate' ? 'Мат' : 'Скончыўся час'} на дошцы ${'АБ'[o.board]}. Перамагла каманда: ${esc(names)}`;
+  return `Мат на дошцы ${'АБ'[o.board]}. Перамагла каманда: ${esc(names)}`;
 }
 function bar() {
   const mg = L.games.filter(g => mine(g) && g.gid !== gid);
@@ -122,17 +117,7 @@ function renderGame() {
   const over = S.over ? `<div class="over">${overText()}${S.me ? ' <button id="again">Яшчэ раз</button>' : ''}</div>` : '';
   $('#app').innerHTML = `<div id="bar">${bar()}</div>${over}<div id="boards">${order.map((b, i) => panel(b, cls[i])).join('')}</div>`;
   wireBar(); const ag = $('#again'); if (ag) ag.onclick = () => send({ t: 'again' });
-  tickClocks();
 }
-function tickClocks() {
-  if (!S) return;
-  const dt = S.started && !S.over ? performance.now() - recvAt : 0;
-  document.querySelectorAll('.clk').forEach(el => {
-    const b = +el.dataset.b, c = el.dataset.c;
-    el.textContent = fmt(S.clocks[b][c] - (S.boards[b].turn === c ? dt : 0));
-  });
-}
-setInterval(tickClocks, 100);
 
 // ---- interaction: tap-tap or drag ----
 function targets() {
