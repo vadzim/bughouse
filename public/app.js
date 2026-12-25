@@ -72,8 +72,10 @@ function connect() {
 }
 const kick = () => { delay = 500; if (!isOpen() || Date.now() - lastMsg > 15000) connect(); };
 setInterval(() => { if (Date.now() - lastMsg > 15000 && ws && ws.readyState !== 3) connect(); }, 2000); // >15 s of silence = dead socket
+const back = () => { delay = 500; connect(); }; // returning to the app: fresh socket + full resync, state and selection are kept
 window.addEventListener('online', kick);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') kick(); });
+window.addEventListener('pageshow', back);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') back(); });
 function openGame(g) { dbg('open', { g }); gid = g; S = null; sel = null; location.hash = 'g=' + g; send({ t: 'open', gid: g }); render(); }
 function lobbyBack() { gid = null; S = null; location.hash = ''; send({ t: 'close' }); render(); }
 window.addEventListener('hashchange', () => { const g = (location.hash.match(/g=(\w+)/) || [])[1] || null; if (g !== gid) (g ? openGame(g) : lobbyBack()); });
@@ -103,8 +105,8 @@ function renderLobby() {
   const sels = SEATS.map(s => `<div class="sel"><label>${seatLabel(s)}</label><select data-s="${s}">${L.online.map(p => `<option value="${p.id}" ${pick[s] === p.id ? 'selected' : ''}>${esc(p.name)}${p.id === myId ? ' (я)' : ''}</option>`).join('')}</select></div>`).join('');
   $('#app').innerHTML = `<div class="wrap"><h1>Шведскія шахматы <span class="tag">${esc(myName)}</span></h1>
   <h2>Мае гульні</h2><div class="list">${gl(my, 'мая')}</div>
-  <h2>Новая гульня (3+0)</h2>${sels}<button id="mk" ${L.online.length < 4 ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < 4 ? '<div class="tag">Патрэбна 4 чалавекі ў анлайне</div>' : ''}
-  <h2>Анлайн (${L.online.length})</h2><div class="list">${L.online.map(p => `<div><span class="dot on"></span>${p.bot ? "🤖 " : ""}${esc(p.name.replace("🤖 ", ""))}</div>`).join('')}</div>
+  <h2>Новая гульня (3+0)</h2>${sels}<button id="mk" ${L.online.length < 4 ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < 4 ? '<div class="tag">Патрэбна 4 чалавекі</div>' : ''}
+  <h2>Людзі (${L.online.length})</h2><div class="list">${L.online.map(p => `<div><span class="dot ${p.on ? 'on' : ''}"></span>${p.bot ? "🤖 " : ""}${esc(p.name.replace("🤖 ", ""))}${p.on ? '' : ` <span class="tag">быў ${p.ago} хв таму</span>`}</div>`).join('')}</div>
   <h2>Іншыя гульні (глядзець)</h2><div class="list">${gl(other, 'глядач')}</div></div>`;
   document.querySelectorAll('[data-g]').forEach(b => (b.onclick = () => openGame(b.dataset.g)));
   document.querySelectorAll('select[data-s]').forEach(el => (el.onchange = () => { pick[el.dataset.s] = el.value; renderLobby(); }));

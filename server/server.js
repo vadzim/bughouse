@@ -13,6 +13,8 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const DATA = process.env.DATA_DIR || '/data', FILE = path.join(DATA, 'state.json');
 const games = new Map(); // gid -> { game, touched }
 const users = {}; // id -> name
+const seenAt = {}; // id -> last time seen connected (ms), persisted
+const RECENT = 12 * 3600e3;
 let timer = null;
 const HINTS = { 'not your turn': 'Зараз ход суперніка', illegal: 'Такі ход немагчымы' };
 function logErr(o) {
@@ -27,14 +29,14 @@ function save() { // debounced; temp file + rename, never half-written
     timer = null;
     try {
       fs.mkdirSync(DATA, { recursive: true });
-      const o = { users, games: [...games].map(([gid, r]) => ({ gid, touched: r.touched, game: r.game.dump() })) };
+      const o = { users, seenAt, games: [...games].map(([gid, r]) => ({ gid, touched: r.touched, game: r.game.dump() })) };
       fs.writeFileSync(FILE + '.tmp', JSON.stringify(o)); fs.renameSync(FILE + '.tmp', FILE);
     } catch (e) { console.error('save failed', e.message); }
   }, 500);
 }
 try {
   const o = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  Object.assign(users, o.users);
+  Object.assign(users, o.users); Object.assign(seenAt, o.seenAt);
   const test = n => String(n).startsWith('hubtest-'); // drop hub test data
   for (const id of Object.keys(users)) if (test(users[id])) delete users[id];
   for (const r of o.games) {
@@ -77,9 +79,10 @@ function botKick(gid) { // after any move: if the side to move is a bot, it answ
 }
 
 function lobby() {
-  const seen = new Map();
-  for (const c of clients) seen.set(c.id, { id: c.id, name: c.name });
-  for (const b of BOTS) seen.set(b.id, { id: b.id, name: b.name, bot: true });
+  const seen = new Map(), now = Date.now();
+  for (const id in users) if (now - (seenAt[id] || 0) < RECENT) seen.set(id, { id, name: users[id], ago: Math.round((now - seenAt[id]) / 60000) });
+  for (const c of clients) seen.set(c.id, { id: c.id, name: c.name, on: true });
+  for (const b of BOTS) seen.set(b.id, { id: b.id, name: b.name, bot: true, on: true });
   const gl = [...games].map(([gid, r]) => ({ gid, over: !!r.game.over, seats: r.game.seats }));
   const msg = { t: 'lobby', online: [...seen.values()], games: gl.reverse() };
   for (const c of clients) send(c.ws, msg);
@@ -127,7 +130,7 @@ wss.on('connection', ws => {
     if (m.t === 'hello') {
       const id = String(m.id || '').slice(0, 32), name = clean(m.name);
       if (!id || !name || me) return;
-      me = { ws, id, name, gid: null }; clients.add(me); users[id] = name; save(); send(ws, { t: 'ver', v: BOOT }); return lobby();
+      me = { ws, id, name, gid: null }; clients.add(me); users[id] = name; seenAt[id] = Date.now(); save(); send(ws, { t: 'ver', v: BOOT }); return lobby();
     }
     if (!me) return;
     if (m.t === 'create') {
@@ -165,7 +168,7 @@ wss.on('connection', ws => {
     if (err) send(ws, { t: 'hint', msg: HINTS[err] || err }); // expected rule rejections are hints, not errors
     m.ack?.(); r.touched = Date.now(); save(); pushGame(me.gid); if (g.over) lobby(); botKick(me.gid);
   };
-  ws.on('close', () => { if (!me) return; clients.delete(me); lobby(); for (const gid of games.keys()) pushGame(gid); });
+  ws.on('close', () => { if (!me) return; clients.delete(me); seenAt[me.id] = Date.now(); save(); lobby(); for (const gid of games.keys()) pushGame(gid); });
 });
 
 setInterval(() => { // heartbeat: ping every 10 s, drop sockets silent for 25 s
