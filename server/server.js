@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { Game, SEATS } from './game.js';
+import { Game, SEATS, DUEL_SEATS } from './game.js';
 import { legalMoves, dropSquares } from './chess.js';
 
 const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
@@ -83,7 +83,7 @@ function lobby() {
   for (const id in users) if (now - (seenAt[id] || 0) < RECENT) seen.set(id, { id, name: users[id], ago: Math.round((now - seenAt[id]) / 60000) });
   for (const c of clients) seen.set(c.id, { id: c.id, name: c.name, on: true });
   for (const b of BOTS) seen.set(b.id, { id: b.id, name: b.name, bot: true, on: true });
-  const gl = [...games].map(([gid, r]) => ({ gid, over: !!r.game.over, seats: r.game.seats }));
+  const gl = [...games].map(([gid, r]) => ({ gid, over: !!r.game.over, seats: r.game.seats, mode: r.game.mode }));
   const msg = { t: 'lobby', online: [...seen.values()], games: gl.reverse() };
   for (const c of clients) send(c.ws, msg);
 }
@@ -135,12 +135,14 @@ wss.on('connection', ws => {
     if (!me) return;
     if (m.t === 'create') {
       const map = {}, ids = new Set(), by = new Map([...clients].map(c => [c.id, c.name]).concat(BOTS.map(b => [b.id, b.name])));
-      for (const s of SEATS) {
+      const duel = m.mode === 'duel';
+      for (const s of duel ? DUEL_SEATS : SEATS) {
         const id = String(m.seats?.[s] || '');
-        if (!by.has(id) || ids.has(id)) return send(ws, { t: 'err', msg: 'Выберыце 4 розных людзей з анлайну' });
+        if (!by.has(id) || ids.has(id)) return send(ws, { t: 'err', msg: duel ? 'Выберыце 2 розных людзей з анлайну' : 'Выберыце 4 розных людзей з анлайну' });
         ids.add(id); map[s] = { id, name: by.get(id) };
       }
       const gid = randomBytes(4).toString('hex'), game = new Game();
+      if (duel) game.mode = 'duel';
       game.assign(map); games.set(gid, { game, touched: Date.now() }); save();
       lobby(); send(ws, { t: 'created', gid }); return botKick(gid);
     }

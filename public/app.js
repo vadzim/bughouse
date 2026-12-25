@@ -7,14 +7,16 @@ const myId = ck('bh_id');
 let myName = ck('bh_name') ? decodeURIComponent(ck('bh_name')) : '';
 
 const SEATS = ['A-w', 'A-b', 'B-w', 'B-b'];
-const seatLabel = s => `Дошка ${s[0] === 'A' ? 'А' : 'Б'} · ${s[2] === 'w' ? 'белыя' : 'чорныя'}`;
+const seatLabel = s => duel() ? (s[2] === 'w' ? 'белыя' : 'чорныя') : `Дошка ${s[0] === 'A' ? 'А' : 'Б'} · ${s[2] === 'w' ? 'белыя' : 'чорныя'}`;
 const G = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
 const glyph = t => G[t] + '︎';
 const opp = c => (c === 'w' ? 'b' : 'w');
 const TEAMS = [['A-w', 'B-b'], ['A-b', 'B-w']];
 
 let ws, L = { online: [], games: [] }, S = null, gid = (location.hash.match(/g=(\w+)/) || [])[1] || null;
-let sel = null, drag = null, pick = {};
+let sel = null, drag = null, pick = {}, mode = 'bug';
+const DUEL = ['A-w', 'A-b'], duel = () => S && S.mode === 'duel';
+const seatsOf = g => (g.mode === 'duel' ? DUEL : SEATS);
 const undoUntil = [0, 0]; // client-clock deadline of the undo window per board (server sends ms left)
 setInterval(() => { const u = $('#undo'); if (!u) return; const l = Math.ceil((undoUntil[+u.dataset.b] - Date.now()) / 1000); if (l > 0) u.textContent = `↶ Адмяніць ход (${l})`; else u.remove(); }, 250);
 // temporary debug trace (owner asked): selection changes, touches, state messages -> /api/dbg
@@ -133,8 +135,8 @@ function openGame(g) { dbg('open', { g }); gid = g; S = null; sel = null; locati
 function lobbyBack() { gid = null; S = null; location.hash = ''; send({ t: 'close' }); render(); }
 window.addEventListener('hashchange', () => { const g = (location.hash.match(/g=(\w+)/) || [])[1] || null; if (g !== gid) (g ? openGame(g) : lobbyBack()); });
 
-const mine = g => SEATS.some(s => g.seats[s]?.id === myId);
-const gameTitle = g => TEAMS.map(t => t.map(s => esc(g.seats[s].name)).join(' + ')).join(' vs ');
+const mine = g => seatsOf(g).some(s => g.seats[s]?.id === myId);
+const gameTitle = g => g.mode === 'duel' ? DUEL.map(s => esc(g.seats[s].name)).join(' vs ') : TEAMS.map(t => t.map(s => esc(g.seats[s].name)).join(' + ')).join(' vs ');
 
 function render() {
   const app = $('#app');
@@ -150,14 +152,16 @@ function render() {
 
 function renderLobby() {
   const my = L.games.filter(mine), other = L.games.filter(g => !mine(g));
-  const ids = L.online.map(p => p.id);
-  SEATS.forEach((s, i) => { if (!ids.includes(pick[s]) || SEATS.some(o => o !== s && pick[o] === pick[s] && SEATS.indexOf(o) < i)) pick[s] = undefined; });
+  const ids = L.online.map(p => p.id), SE = mode === 'duel' ? DUEL : SEATS, need = SE.length;
+  SE.forEach((s, i) => { if (!ids.includes(pick[s]) || SE.some(o => o !== s && pick[o] === pick[s] && SE.indexOf(o) < i)) pick[s] = undefined; });
   const used = new Set(Object.values(pick).filter(Boolean));
-  SEATS.forEach(s => { if (!pick[s]) { const p = L.online.find(p => !used.has(p.id)); if (p) { pick[s] = p.id; used.add(p.id); } } });
-  const gl = (arr, tag) => arr.map(g => `<button class="sec" data-g="${g.gid}"><span class="dot ${g.over ? '' : 'on'}"></span><span style="flex:1">${gameTitle(g)}</span><span class="tag">${g.over ? 'скончана' : tag}</span></button>`).join('') || '<div class="tag">пуста</div>';
+  SE.forEach(s => { if (!pick[s]) { const p = L.online.find(p => !used.has(p.id)); if (p) { pick[s] = p.id; used.add(p.id); } } });
+  const gl = (arr, tag) => arr.map(g => `<button class="sec" data-g="${g.gid}"><span class="dot ${g.over ? '' : 'on'}"></span><span style="flex:1">${gameTitle(g)}</span><span class="tag">${g.mode === 'duel' ? '1×1 · ' : '2×2 · '}${g.over ? 'скончана' : tag}</span></button>`).join('') || '<div class="tag">пуста</div>';
   const nm = s => { const p = L.online.find(p => p.id === pick[s]); return p ? esc(p.name.replace('🤖 ', '')) : '?'; };
   const card = s => `<div class="seat t${s === 'A-w' || s === 'B-b' ? 1 : 2}"><span class="pcs ${s[2]}">${s[2] === 'w' ? '♔' : '♚'}</span><select data-s="${s}">${L.online.map(p => `<option value="${p.id}" ${pick[s] === p.id ? 'selected' : ''}>${esc(p.name)}${p.id === myId ? ' (я)' : ''}</option>`).join('')}</select></div>`;
-  const sels = `<div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
+  const sw = `<div class="modes"><button class="${mode === 'bug' ? '' : 'sec'}" data-m="bug">Шведскія (2×2)</button><button class="${mode === 'duel' ? '' : 'sec'}" data-m="duel">Адзін на адзін</button></div>`;
+  const sels = mode === 'duel' ? `<div class="grid4 duel">${card('A-w')}<div class="vs x">⚔️</div>${card('A-b')}</div>
+  <div class="sum"><b>${nm('A-w')}</b> ⚔️ <b>${nm('A-b')}</b></div>` : `<div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
   <div class="tl t1">Каманда 1</div>
   ${card('A-w')}<div class="vs">🤝</div>${card('B-b')}
   <div class="vs x">⚔️</div><div></div><div class="vs x">⚔️</div>
@@ -166,12 +170,13 @@ function renderLobby() {
   <div class="sum"><b class="t1">${nm('A-w')} і ${nm('B-b')}</b> 🤝 супраць 🤝 <b class="t2">${nm('A-b')} і ${nm('B-w')}</b></div>`;
   $('#app').innerHTML = `<div class="wrap"><h1>Шведскія шахматы <button class="sec" id="ren" title="Змяніць імя">${esc(myName)} ✎</button></h1>
   <h2>Мае гульні</h2><div class="list">${gl(my, 'мая')}</div>
-  <h2>Новая гульня</h2>${sels}<button id="mk" ${L.online.length < 4 ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < 4 ? '<div class="tag">Патрэбна 4 чалавекі</div>' : ''}
+  <h2>Новая гульня</h2>${sw}${sels}<button id="mk" ${L.online.length < need ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < need ? `<div class="tag">Патрэбна ${need} чалавекі</div>` : ''}
   <h2>Людзі (${L.online.length})</h2><div class="list">${L.online.map(p => `<div><span class="dot ${p.on ? 'on' : ''}"></span>${p.bot ? "🤖 " : ""}${esc(p.name.replace("🤖 ", ""))}${p.on ? '' : ` <span class="tag">быў ${p.ago} хв таму</span>`}</div>`).join('')}</div>
   <h2>Іншыя гульні (глядзець)</h2><div class="list">${gl(other, 'глядач')}</div></div>`;
   document.querySelectorAll('[data-g]').forEach(b => (b.onclick = () => openGame(b.dataset.g)));
   document.querySelectorAll('select[data-s]').forEach(el => (el.onchange = () => { pick[el.dataset.s] = el.value; renderLobby(); }));
-  $('#mk').onclick = () => send({ t: 'create', seats: pick });
+  document.querySelectorAll('[data-m]').forEach(b => (b.onclick = () => { mode = b.dataset.m; renderLobby(); }));
+  $('#mk').onclick = () => send({ t: 'create', mode, seats: pick });
   $('#ren').onclick = () => { const v = (prompt('Новае імя', myName) || '').trim().slice(0, 20); if (!v || v === myName) return; myName = v; setck('bh_name', encodeURIComponent(v)); send({ t: 'rename', name: v }); render(); };
 }
 
@@ -185,6 +190,7 @@ function row(b, c, small) {
   const seat = `${'AB'[b]}-${c}`, own = S.me === seat && !S.over;
   const turn = S.started && !S.over && S.boards[b].turn === c;
   const tray = 'QRBNP'.split('').filter(t => S.reserve[seat][t] > 0).map(t => `<span class="tp ${own && myTurn(b) ? 'mine' : ''}" data-b="${b}" data-t="${t}"><span class="pc ${c}">${glyph(t)}</span><sub>${S.reserve[seat][t]}</sub></span>`).join('');
+  if (duel()) { const tk = S.taken[opp(c)].map(t => `<span class="pc ${opp(c)} cap">${glyph(t)}</span>`).join(''); return `<div class="row ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}${S.me === seat ? ' (ты)' : ''}</span><span class="tray taken">${tk}</span></div>`; }
   return `<div class="row ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}${S.me === seat ? ' (ты)' : ''}</span><span class="tray">${tray}</span></div>`;
 }
 function boardHtml(b) {
@@ -204,6 +210,8 @@ function panel(b, cls, label) {
 }
 function overText() {
   const o = S.over; if (!o) return '';
+  if (o.winner == null) return 'Нічыя (пат)';
+  if (duel()) return `Мат. Перамог: ${esc(S.seats[DUEL[o.winner]])}`;
   const names = TEAMS[o.winner].map(s => S.seats[s]).join(' + ');
   return `Мат на дошцы ${'АБ'[o.board]}. Перамагла каманда: ${esc(names)}`;
 }
@@ -220,11 +228,11 @@ function renderBar() { const el = $('#bar'); if (el) { el.innerHTML = bar(); wir
 function wireBar() { $('#back').onclick = lobbyBack; const dl = $('#del'); if (dl) dl.onclick = () => confirm('Выдаліць гульню для ўсіх?') && send({ t: 'delete', gid }); const gb = $('#give'); if (gb) gb.onclick = () => { giving = true; renderBar(); }; const gv = $('#gv'); if (gv) gv.onchange = () => { giving = false; if (gv.value) send({ t: 'give', gid, to: gv.value }); renderBar(); }; const sw = $('#sw'); if (sw) sw.onchange = () => sw.value.length > 5 && openGame(sw.value); }
 function renderGame() {
   if (!S) { $('#app').innerHTML = `<div id="bar">${bar()}</div><div class="wrap">Загрузка…</div>`; return wireBar(); }
-  const mb = S.me ? 'AB'.indexOf(S.me[0]) : 0;
-  const order = S.me ? [mb, 1 - mb] : [0, 1];
-  const cls = S.me ? ['main', 'small'] : ['half', 'half'];
+  const mb = S.me ? 'AB'.indexOf(S.me[0]) : 0, d = duel();
+  const order = d ? [0] : S.me ? [mb, 1 - mb] : [0, 1];
+  const cls = d ? ['main'] : S.me ? ['main', 'small'] : ['half', 'half'];
   const pn = S.me ? esc(S.seats[`${'AB'[1 - mb]}-${opp(S.me[2])}`] || '') : '';
-  const labels = S.me ? ['Твая дошка', `Дошка партнёра: ${pn}`] : ['Дошка А', 'Дошка Б'];
+  const labels = d ? ['Адзін на адзін'] : S.me ? ['Твая дошка', `Дошка партнёра: ${pn}`] : ['Дошка А', 'Дошка Б'];
   const over = S.over ? `<div class="over">${overText()}${S.me ? ' <button id="again">Яшчэ раз</button>' : ''}</div>` : '';
   $('#app').innerHTML = `<div id="bar">${bar()}</div>${over}<div id="boards">${order.map((b, i) => panel(b, cls[i], labels[i])).join('')}</div>`;
   anim(); wireBar(); const ud = $('#undo'); if (ud) ud.onclick = () => send({ t: 'undo' }); const ag = $('#again'); if (ag) ag.onclick = () => send({ t: 'again' });
