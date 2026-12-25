@@ -66,4 +66,5 @@ h1{font-size:20px;margin:6px 0 12px}h2{font-size:15px;margin:16px 0 6px;color:va
 .modes{display:flex;margin:4px 0 10px;border:1px solid var(--btn);border-radius:10px;overflow:hidden}.modes button{flex:1;padding:9px 4px;border:0;border-radius:0}.modes button.sec{background:var(--panel);color:var(--fg)}.modes button+button{border-left:1px solid var(--btn)}
 .bar button,.bar select{padding:6px 10px;font-size:14px}
 .tray.taken{gap:0;font-size:15px;flex-wrap:nowrap;opacity:.85}.pc.cap{font-size:15px;line-height:1}
-.grid4.duel{grid-template-columns:1fr}
+.grid4.duel{grid-template-columns:minmax(0,1fr);width:min(100%,240px);margin:4px auto} /* like column A of 2x2: white (blue) top, black (orange) below */
+.row.t1{border-left:4px solid var(--t1);background:var(--t1bg)}.row.t2{border-left:4px solid var(--t2);background:var(--t2bg)}.row{padding:0 6px;border-radius:6px}

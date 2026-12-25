@@ -161,8 +161,8 @@ function renderLobby() {
   const card = s => `<div class="seat t${s === 'A-w' || s === 'B-b' ? 1 : 2}"><span class="pcs ${s[2]}">${s[2] === 'w' ? '♔' : '♚'}</span><select data-s="${s}">${L.online.map(p => `<option value="${p.id}" ${pick[s] === p.id ? 'selected' : ''}>${esc(p.name)}${p.id === myId ? ' (я)' : ''}</option>`).join('')}</select></div>`;
   const sw = `<div class="modes"><button class="${mode === 'bug' ? '' : 'sec'}" data-m="bug">Шведскія (2×2)</button><button class="${mode === 'duel' ? '' : 'sec'}" data-m="duel">Адзін на адзін</button></div>`;
   const sels = mode === 'duel' ? `<div class="grid4 duel"><div class="bt">Дошка</div>
-  ${card('A-b')}<div class="vs x">⚔️</div>${card('A-w')}</div>
-  <div class="sum"><b class="t2">${nm('A-b')}</b> ⚔️ <b class="t1">${nm('A-w')}</b></div>` : `<div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
+  <div class="tl t1">Белыя</div>${card('A-w')}<div class="vs x">⚔️</div>${card('A-b')}<div class="tl t2">Чорныя</div></div>
+  <div class="sum"><b class="t1">${nm('A-w')}</b> ⚔️ <b class="t2">${nm('A-b')}</b></div>` : `<div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
   <div class="tl t1">Каманда 1</div>
   ${card('A-w')}<div class="vs">🤝</div>${card('B-b')}
   <div class="vs x">⚔️</div><div></div><div class="vs x">⚔️</div>
@@ -187,12 +187,13 @@ function bottomColor(b) {
 }
 const myTurn = b => S.started && !S.over && S.me && S.me[0] === 'AB'[b] && S.boards[b].turn === S.me[2];
 
+const team = seat => (seat === 'A-w' || seat === 'B-b' ? 1 : 2); // team 1 = blue, team 2 = orange
 function row(b, c, small) {
   const seat = `${'AB'[b]}-${c}`, own = S.me === seat && !S.over;
   const turn = S.started && !S.over && S.boards[b].turn === c;
   const tray = 'QRBNP'.split('').filter(t => S.reserve[seat][t] > 0).map(t => `<span class="tp ${own && myTurn(b) ? 'mine' : ''}" data-b="${b}" data-t="${t}"><span class="pc ${c}">${glyph(t)}</span><sub>${S.reserve[seat][t]}</sub></span>`).join('');
-  if (duel()) { const tk = S.taken[opp(c)].map(t => `<span class="pc ${opp(c)} cap">${glyph(t)}</span>`).join(''); return `<div class="row ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}${S.me === seat ? ' (ты)' : ''}</span><span class="tray taken">${tk}</span></div>`; }
-  return `<div class="row ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}${S.me === seat ? ' (ты)' : ''}</span><span class="tray">${tray}</span></div>`;
+  if (duel()) { const tk = S.taken[opp(c)].map(t => `<span class="pc ${opp(c)} cap">${glyph(t)}</span>`).join(''); return `<div class="row t${team(seat)} ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}${S.me === seat ? ' (ты)' : ''}</span><span class="tray taken">${tk}</span></div>`; }
+  return `<div class="row t${team(seat)} ${turn ? 'turn' : ''}"><span class="dot ${S.online[seat] ? 'on' : ''}"></span><span class="nm">${esc(S.seats[seat] || '')}${S.me === seat ? ' (ты)' : ''}</span><span class="tray">${tray}</span></div>`;
 }
 function boardHtml(b) {
   const bc = bottomColor(b), bd = S.boards[b], cells = [];
