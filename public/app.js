@@ -104,7 +104,7 @@ function connect() {
   const me = ws; lastMsg = Date.now();
   ws.onopen = () => {
     lastMsg = Date.now();
-    if (myName) { send({ t: 'hello', id: myId, name: myName }); if (gid) send({ t: 'open', gid }); }
+    if (myName) { send({ t: 'hello', id: myId, name: myName }); sendVis(); if (gid) send({ t: 'open', gid }); }
     outbox = outbox.filter(m => m.gid === gid); if (myName && gid) outbox.forEach(send);
   };
   ws.onmessage = e => {
@@ -130,7 +130,23 @@ setInterval(() => { if (Date.now() - lastMsg > 15000 && ws && ws.readyState !== 
 const back = () => { delay = 500; connect(); }; // returning to the app: fresh socket + full resync, state and selection are kept
 window.addEventListener('online', kick);
 window.addEventListener('pageshow', back);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') back(); });
+const sendVis = () => send({ t: 'vis', v: document.visibilityState === 'visible' });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') back(); else sendVis(); });
+// Web Push: the socket dies in the background, so the server pushes "your turn" through the browser's push service
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent), STANDALONE = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+const canPush = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+async function subscribePush() {
+  try {
+    const reg = await navigator.serviceWorker.register('/sw.js'), { key } = await (await fetch('/api/vapid')).json();
+    const u8 = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    const sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8 });
+    await fetch('/api/push-sub', { method: 'POST', body: JSON.stringify({ id: myId, sub: sub.toJSON() }) });
+  } catch (e) { report('push: ' + e.message); }
+}
+if (canPush && Notification.permission === 'granted') subscribePush();
+else if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+const pushBtn = () => IOS && !STANDALONE ? '<div class="tag">Каб атрымліваць паведамленні на iPhone: Падзяліцца → На экран Дадому</div>'
+  : canPush && Notification.permission !== 'granted' && Notification.permission !== 'denied' ? '<button class="sec" id="bell">🔔 Паведамляць пра ход</button>' : '';
 function openGame(g) { dbg('open', { g }); gid = g; S = null; sel = null; location.hash = 'g=' + g; send({ t: 'open', gid: g }); render(); }
 function lobbyBack() { gid = null; S = null; location.hash = ''; send({ t: 'close' }); render(); }
 window.addEventListener('hashchange', () => { const g = (location.hash.match(/g=(\w+)/) || [])[1] || null; if (g !== gid) (g ? openGame(g) : lobbyBack()); });
@@ -170,13 +186,14 @@ function renderLobby() {
   <div class="tl t2">Каманда 2</div></div>
   <div class="sum"><b class="t1">${nm('A-w')} і ${nm('B-b')}</b> 🤝 супраць 🤝 <b class="t2">${nm('A-b')} і ${nm('B-w')}</b></div>`;
   $('#app').innerHTML = `<div class="wrap"><h1>Шведскія шахматы <button class="sec" id="ren" title="Змяніць імя">${esc(myName)} ✎</button></h1>
-  <h2>Мае гульні</h2><div class="list">${gl(my, 'мая')}</div>
+  ${pushBtn()}<h2>Мае гульні</h2><div class="list">${gl(my, 'мая')}</div>
   <h2>Новая гульня</h2>${sw}${sels}<button id="mk" ${L.online.length < need ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < need ? `<div class="tag">Патрэбна ${need} чалавекі</div>` : ''}
   <h2>Людзі (${L.online.length})</h2><div class="list">${L.online.map(p => `<div><span class="dot ${p.on ? 'on' : ''}"></span>${p.bot ? "🤖 " : ""}${esc(p.name.replace("🤖 ", ""))}${p.on ? '' : ` <span class="tag">быў ${p.ago} хв таму</span>`}</div>`).join('')}</div>
   <h2>Іншыя гульні (глядзець)</h2><div class="list">${gl(other, 'глядач')}</div></div>`;
   document.querySelectorAll('[data-g]').forEach(b => (b.onclick = () => openGame(b.dataset.g)));
   document.querySelectorAll('select[data-s]').forEach(el => (el.onchange = () => { pick[el.dataset.s] = el.value; renderLobby(); }));
   document.querySelectorAll('[data-m]').forEach(b => (b.onclick = () => { mode = b.dataset.m; renderLobby(); }));
+  const bell = $('#bell'); if (bell) bell.onclick = async () => { if (await Notification.requestPermission() === 'granted') { await subscribePush(); renderLobby(); } };
   $('#mk').onclick = () => send({ t: 'create', mode, seats: pick });
   $('#ren').onclick = () => { const v = (prompt('Новае імя', myName) || '').trim().slice(0, 20); if (!v || v === myName) return; myName = v; setck('bh_name', encodeURIComponent(v)); send({ t: 'rename', name: v }); render(); };
 }

@@ -6,13 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game, SEATS, DUEL_SEATS } from './game.js';
 import { legalMoves, dropSquares } from './chess.js';
+import { initPush } from './push.js';
 
 const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PORT = +process.env.PORT || 8080;
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/manifest+json', '.svg': 'image/svg+xml', '.png': 'image/png' };
 const DATA = process.env.DATA_DIR || '/data', FILE = path.join(DATA, 'state.json');
 const games = new Map(); // gid -> { game, touched }
 const users = {}; // id -> name
+const subs = {}; // user id -> [push subscriptions], persisted
 const seenAt = {}; // id -> last time seen connected (ms), persisted
 const RECENT = 12 * 3600e3;
 let timer = null;
@@ -29,14 +31,14 @@ function save() { // debounced; temp file + rename, never half-written
     timer = null;
     try {
       fs.mkdirSync(DATA, { recursive: true });
-      const o = { users, seenAt, games: [...games].map(([gid, r]) => ({ gid, touched: r.touched, game: r.game.dump() })) };
+      const o = { users, seenAt, subs, games: [...games].map(([gid, r]) => ({ gid, touched: r.touched, game: r.game.dump() })) };
       fs.writeFileSync(FILE + '.tmp', JSON.stringify(o)); fs.renameSync(FILE + '.tmp', FILE);
     } catch (e) { console.error('save failed', e.message); }
   }, 500);
 }
 try {
   const o = JSON.parse(fs.readFileSync(FILE, 'utf8'));
-  Object.assign(users, o.users); Object.assign(seenAt, o.seenAt);
+  Object.assign(users, o.users); Object.assign(seenAt, o.seenAt); Object.assign(subs, o.subs);
   const test = n => String(n).startsWith('hubtest-'); // drop hub test data
   for (const id of Object.keys(users)) if (test(users[id])) delete users[id];
   for (const r of o.games) {
@@ -48,7 +50,17 @@ try {
   console.log('restored', games.size, 'games');
 } catch (e) { if (e.code !== 'ENOENT') console.error('load failed', e.message); }
 const lastSeq = new Map(); // user id -> last client move seq handled
-const clients = new Set(); // { ws, id, name, gid }
+const clients = new Set(); // { ws, id, name, gid, vis }
+const push = initPush(DATA, subs, save, logErr);
+const titleOf = g => g.mode === 'duel' ? ['A-w', 'A-b'].map(s => g.seats[s].name).join(' vs ') : [['A-w', 'B-b'], ['A-b', 'B-w']].map(t => t.map(s => g.seats[s].name).join(' + ')).join(' vs ');
+function notify(gid) { // after a move/drop/undo: push to humans whose turn it is (and everyone on game over), unless they watch the game
+  const r = games.get(gid); if (!r || !r.game.started) return;
+  const g = r.game, title = titleOf(g), watching = id => [...clients].some(c => c.id === id && c.gid === gid && c.vis);
+  const todo = new Map();
+  if (g.over) { for (const p of Object.values(g.seats)) if (p) todo.set(p.id, ['over', 'Гульня скончана: ' + title]); }
+  else for (let i = 0; i < (g.mode === 'duel' ? 1 : 2); i++) { const p = g.seats[`${'AB'[i]}-${g.boards[i].turn}`]; if (p) todo.set(p.id, ['turn', 'Твой ход: ' + title]); }
+  for (const [id, [kind, body]] of todo) if (!isBot(id) && !watching(id)) push.send(id, gid, kind, body);
+}
 
 const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 const clean = s => String(s || '').replace(/[<>]/g, '').trim().slice(0, 20);
@@ -72,7 +84,7 @@ function botKick(gid) { // after any move: if the side to move is a bot, it answ
         const drops = Object.entries(g.reserve[seat]).filter(([t, n]) => n > 0 && dropSquares(b, t).length);
         if (drops.length && Math.random() < 0.3) { const [t] = pick(drops); g.drop(p.id, { board: i, piece: t, to: pick(dropSquares(b, t)) }); }
         else { const ms = legalMoves(b); if (!ms.length) return; const m = pick(ms); g.move(p.id, { board: i, from: m.from, to: m.to, promo: m.promo || null }); }
-        r.touched = Date.now(); save(); pushGame(gid); if (g.over) lobby(); botKick(gid);
+        r.touched = Date.now(); save(); pushGame(gid); notify(gid); if (g.over) lobby(); botKick(gid);
       } catch (e) { logErr({ src: 'bot', msg: e.message, stack: e.stack }); }
     }, 1000);
   }
@@ -105,6 +117,12 @@ const server = http.createServer((req, res) => {
     req.on('end', () => { try { logErr({ src: 'client', ...JSON.parse(b) }); } catch { logErr({ src: 'client', raw: b.slice(0, 500) }); } res.statusCode = 204; res.end(); });
     return;
   }
+  if (req.method === 'GET' && req.url === '/api/vapid') { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ key: push.publicKey })); }
+  if (req.method === 'POST' && req.url === '/api/push-sub') {
+    let b = ''; req.on('data', d => { if ((b += d).length > 8192) req.destroy(); });
+    req.on('end', () => { try { const o = JSON.parse(b); push.add(String(o.id || '').slice(0, 32), o.sub); res.statusCode = 204; } catch { res.statusCode = 400; } res.end(); });
+    return;
+  }
   const url = new URL(req.url, 'http://x');
   let f = url.pathname === '/' ? '/index.html' : url.pathname;
   f = path.join(PUB, path.normalize(f).replace(/^(\.\.[/\\])+/, ''));
@@ -130,7 +148,7 @@ wss.on('connection', ws => {
     if (m.t === 'hello') {
       const id = String(m.id || '').slice(0, 32), name = clean(m.name);
       if (!id || !name || me) return;
-      me = { ws, id, name, gid: null }; clients.add(me); users[id] = name; seenAt[id] = Date.now(); save(); send(ws, { t: 'ver', v: BOOT }); return lobby();
+      me = { ws, id, name, gid: null, vis: true }; clients.add(me); users[id] = name; seenAt[id] = Date.now(); save(); send(ws, { t: 'ver', v: BOOT }); return lobby();
     }
     if (!me) return;
     if (m.t === 'create') {
@@ -162,6 +180,7 @@ wss.on('connection', ws => {
       for (const c of clients) if (c.gid === m.gid) send(c.ws, { t: 'hint', msg: `${me.name} перадаў месца ${name}` });
       pushGame(m.gid); lobby(); return botKick(m.gid);
     }
+    if (m.t === 'vis') { me.vis = !!m.v; return; }
     if (m.t === 'close') { me.gid = null; return; }
     if (m.t === 'rename') { // owner: anyone can rename themselves; seats in all games follow
       const name = clean(m.name); if (!name) return;
@@ -185,7 +204,7 @@ wss.on('connection', ws => {
     else if (m.t === 'undo') { err = g.undoMove(me.id); if (!err) for (const c of clients) if (c.gid === me.gid) send(c.ws, { t: 'hint', msg: 'Ход адменены' }); }
     else if (m.t === 'again') { if (g.over && g.seatOf(me.id)) { const s = g.seats; g.reset(); g.assign(s); } }
     if (err) send(ws, { t: 'hint', msg: HINTS[err] || err }); // expected rule rejections are hints, not errors
-    m.ack?.(); r.touched = Date.now(); save(); pushGame(me.gid); if (g.over) lobby(); botKick(me.gid);
+    m.ack?.(); r.touched = Date.now(); save(); pushGame(me.gid); if (!err && m.t !== 'again') notify(me.gid); if (g.over) lobby(); botKick(me.gid);
   };
   ws.on('close', () => { if (!me) return; clients.delete(me); seenAt[me.id] = Date.now(); save(); lobby(); for (const gid of games.keys()) pushGame(gid); });
 });
