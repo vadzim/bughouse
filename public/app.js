@@ -136,7 +136,8 @@ function boardHtml(b) {
 }
 function panel(b, cls, label) {
   const bc = bottomColor(b), mine = cls === 'main', go = mine && myTurn(b);
-  return `<div class="panel ${cls}${mine ? ' own' : ''}${go ? ' go' : ''}"><div class="lbl">${label}${go ? ' · <b>Твой ход</b>' : ''}</div>${row(b, opp(bc), cls === 'small')}${boardHtml(b)}${row(b, bc, cls === 'small')}</div>`;
+  const un = mine && S.me && S.undo && S.undo[b] === S.me && !outbox.length ? '<button class="sec" id="undo">↶ Адмяніць ход</button>' : '';
+  return `<div class="panel ${cls}${mine ? ' own' : ''}${go ? ' go' : ''}"><div class="lbl">${label}${go ? ' · <b>Твой ход</b>' : ''}</div>${row(b, opp(bc), cls === 'small')}${boardHtml(b)}${row(b, bc, cls === 'small')}${un}</div>`;
 }
 function overText() {
   const o = S.over; if (!o) return '';
@@ -158,7 +159,7 @@ function renderGame() {
   const labels = S.me ? ['Твая дошка', `Дошка партнёра: ${pn}`] : ['Дошка А', 'Дошка Б'];
   const over = S.over ? `<div class="over">${overText()}${S.me ? ' <button id="again">Яшчэ раз</button>' : ''}</div>` : '';
   $('#app').innerHTML = `<div id="bar">${bar()}</div>${over}<div id="boards">${order.map((b, i) => panel(b, cls[i], labels[i])).join('')}</div>`;
-  wireBar(); const ag = $('#again'); if (ag) ag.onclick = () => send({ t: 'again' });
+  wireBar(); const ud = $('#undo'); if (ud) ud.onclick = () => send({ t: 'undo' }); const ag = $('#again'); if (ag) ag.onclick = () => send({ t: 'again' });
 }
 
 // ---- interaction: tap-tap or drag ----

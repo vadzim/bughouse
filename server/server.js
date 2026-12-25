@@ -164,6 +164,7 @@ wss.on('connection', ws => {
     }
     if (m.t === 'move') err = g.move(me.id, { board: m.board | 0, from: m.from | 0, to: m.to | 0, promo: m.promo || null });
     else if (m.t === 'drop') err = g.drop(me.id, { board: m.board | 0, piece: String(m.piece), to: m.to | 0 });
+    else if (m.t === 'undo') { err = g.undoMove(me.id); if (!err) for (const c of clients) if (c.gid === me.gid) send(c.ws, { t: 'hint', msg: 'Ход адменены' }); }
     else if (m.t === 'again') { if (g.over && g.seatOf(me.id)) { const s = g.seats; g.reset(); g.assign(s); } }
     if (err) send(ws, { t: 'hint', msg: HINTS[err] || err }); // expected rule rejections are hints, not errors
     m.ack?.(); r.touched = Date.now(); save(); pushGame(me.gid); if (g.over) lobby(); botKick(me.gid);
