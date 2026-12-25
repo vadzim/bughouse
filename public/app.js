@@ -15,6 +15,8 @@ const TEAMS = [['A-w', 'B-b'], ['A-b', 'B-w']];
 
 let ws, L = { online: [], games: [] }, S = null, gid = (location.hash.match(/g=(\w+)/) || [])[1] || null;
 let sel = null, drag = null, pick = {};
+const undoUntil = [0, 0]; // client-clock deadline of the undo window per board (server sends ms left)
+setInterval(() => { const u = $('#undo'); if (!u) return; const l = Math.ceil((undoUntil[+u.dataset.b] - Date.now()) / 1000); if (l > 0) u.textContent = `↶ Адмяніць ход (${l})`; else u.remove(); }, 250);
 // temporary debug trace (owner asked): selection changes, touches, state messages -> /api/dbg
 const DBG = []; const dbg = (ev, o = {}) => DBG.push(JSON.stringify({ t: Date.now() % 100000, u: myId?.slice(0, 6), ev, sel: sel && (sel.from ?? sel.drop), ...o }));
 setInterval(() => { if (DBG.length) navigator.sendBeacon('/api/dbg', DBG.splice(0).join('\n')); }, 1000);
@@ -60,7 +62,7 @@ function connect() {
     if (m.t === 'ver') { if (window.__ver && window.__ver !== m.v) return location.reload(); window.__ver = m.v; return; }
     if (m.t !== 'state') dbg('msg', { m: m.t });
     if (m.t === 'lobby') { L = m; if (!gid) render(); else if (!S) render(); else renderBar(); }
-    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); dbg('state', { keep }); S = m; outbox.forEach(optimistic); if (!keep) sel = null; render(); paint(); } // keep the selection when only the other board moved
+    else if (m.t === 'state' && m.gid === gid) { const keep = sel && S && S.boards[sel.b].turn === m.boards[sel.b].turn && S.boards[sel.b].sq.join() === m.boards[sel.b].sq.join(); dbg('state', { keep }); S = m; (m.undo || []).forEach((u, i) => { undoUntil[i] = u ? Date.now() + u.left : 0; }); outbox.forEach(optimistic); if (!keep) sel = null; render(); paint(); } // keep the selection when only the other board moved
     else if (m.t === 'created') openGame(m.gid);
     else if (m.t === 'gone') { gid = null; S = null; outbox = []; location.hash = ''; if (m.by) toast('Гульню выдаліў ' + m.by); render(); }
     else if (m.t === 'err') { toast(m.msg); report('server: ' + m.msg); }
@@ -142,7 +144,8 @@ function boardHtml(b) {
 }
 function panel(b, cls, label) {
   const bc = bottomColor(b), mine = cls === 'main', go = mine && myTurn(b);
-  const un = mine && S.me && S.undo && S.undo[b] === S.me && !outbox.length ? '<button class="sec" id="undo">↶ Адмяніць ход</button>' : '';
+  const ul = mine && S.me && S.undo && S.undo[b] && S.undo[b].s === S.me && !outbox.length ? Math.ceil((undoUntil[b] - Date.now()) / 1000) : 0;
+  const un = ul > 0 ? `<button class="sec" id="undo" data-b="${b}">↶ Адмяніць ход (${ul})</button>` : '';
   return `<div class="panel ${cls}${mine ? ' own' : ''}${go ? ' go' : ''}"><div class="lbl">${label}${go ? ' · <b>Твой ход</b>' : ''}</div>${row(b, opp(bc), cls === 'small')}${boardHtml(b)}${row(b, bc, cls === 'small')}${un}</div>`;
 }
 function overText() {

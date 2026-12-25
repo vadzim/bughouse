@@ -1,3 +1,4 @@
+const UNDO_MS = 15000; // owner: the undo button lives 15 s, with a countdown
 import { newBoard, apply, applyDrop, legalMoves, canDrop, dropSquares, inCheck, findKing, opp } from './chess.js';
 
 export const SEATS = ['A-w', 'A-b', 'B-w', 'B-b'];
@@ -51,10 +52,11 @@ export class Game {
     this.snap(board, s, b, piece, null); this.reserve[s][piece]--; this.boards[board] = applyDrop(b, piece, to); this.last[board] = [to, to];
     this.afterMove(board); return null;
   }
-  snap(i, seat, b, drop, cap) { this.undo[i] = { seat, b, last: this.last[i], over: this.over, drop, cap: cap && cap.t }; }
+  snap(i, seat, b, drop, cap) { this.undo[i] = { seat, b, last: this.last[i], over: this.over, drop, cap: cap && cap.t, at: Date.now() }; }
   undoMove(id) { // take back my own last move while the opponent has not replied (one level)
     const s = this.seatOf(id), i = s ? 'AB'.indexOf(s[0]) : -1, u = i < 0 ? null : this.undo[i];
     if (!u || u.seat !== s || (this.over && this.over.board !== i)) return 'Няма чаго адмяняць';
+    if (Date.now() - (u.at || 0) > UNDO_MS) return 'Час на адмену скончыўся';
     if (u.cap && !(this.reserve[partner(s)][u.cap] > 0)) return 'Нельга: партнёр ужо выкарыстаў узятую фігуру';
     if (u.cap) this.reserve[partner(s)][u.cap]--;
     if (u.drop) this.reserve[s][u.drop]++;
@@ -65,7 +67,7 @@ export class Game {
     return {
       started: this.started, over: this.over,
       seats: Object.fromEntries(SEATS.filter(s => this.seats[s]).map(s => [s, this.seats[s].name])),
-      reserve: this.reserve, last: this.last, undo: this.undo.map(u => u && u.seat),
+      reserve: this.reserve, last: this.last, undo: this.undo.map(u => u && Date.now() - (u.at || 0) < UNDO_MS ? { s: u.seat, left: UNDO_MS - (Date.now() - u.at) } : null),
       boards: this.boards.map((b, i) => ({
         sq: b.sq.map(p => (p ? p.c + p.t : '')), turn: b.turn,
         check: inCheck(b, b.turn) ? findKing(b, b.turn) : -1,
