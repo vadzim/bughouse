@@ -157,10 +157,12 @@ function renderLobby() {
   const gl = (arr, tag) => arr.map(g => `<button class="sec" data-g="${g.gid}"><span class="dot ${g.over ? '' : 'on'}"></span><span style="flex:1">${gameTitle(g)}</span><span class="tag">${g.over ? 'скончана' : tag}</span></button>`).join('') || '<div class="tag">пуста</div>';
   const nm = s => { const p = L.online.find(p => p.id === pick[s]); return p ? esc(p.name.replace('🤖 ', '')) : '?'; };
   const card = s => `<div class="seat t${s === 'A-w' || s === 'B-b' ? 1 : 2}"><span class="pcs ${s[2]}">${s[2] === 'w' ? '♔' : '♚'}</span><select data-s="${s}">${L.online.map(p => `<option value="${p.id}" ${pick[s] === p.id ? 'selected' : ''}>${esc(p.name)}${p.id === myId ? ' (я)' : ''}</option>`).join('')}</select></div>`;
-  const sels = `<div class="teams"><span class="t1">Каманда 1: ♔ А + ♚ Б</span><span class="t2">Каманда 2: ♚ А + ♔ Б</span></div>
-  <div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
-  ${card('A-b')}<div class="vs">⚔<br>↕</div>${card('B-w')}
-  ${card('A-w')}<div class="vs">⚔<br>↕</div>${card('B-b')}</div>
+  const sels = `<div class="grid4"><div class="bt">Дошка А</div><div></div><div class="bt">Дошка Б</div>
+  <div class="tl t1">Каманда 1</div>
+  ${card('A-w')}<div class="vs">🤝</div>${card('B-b')}
+  <div class="vs">⚔ ↕</div><div></div><div class="vs">⚔ ↕</div>
+  ${card('A-b')}<div class="vs">🤝</div>${card('B-w')}
+  <div class="tl t2">Каманда 2</div></div>
   <div class="sum"><b class="t1">${nm('A-w')} і ${nm('B-b')}</b> 🤝 супраць 🤝 <b class="t2">${nm('A-b')} і ${nm('B-w')}</b></div>`;
   $('#app').innerHTML = `<div class="wrap"><h1>Шведскія шахматы <span class="tag">${esc(myName)}</span></h1>
   <h2>Мае гульні</h2><div class="list">${gl(my, 'мая')}</div>
