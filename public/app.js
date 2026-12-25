@@ -206,10 +206,15 @@ function overText() {
 }
 function bar() {
   const mg = L.games.filter(g => mine(g) && g.gid !== gid);
-  return `<div class="bar"><button class="sec" id="back">← Гульні</button>${mg.length ? `<select id="sw"><option>Іншая гульня…</option>${mg.map(g => `<option value="${g.gid}">${gameTitle(g).replace(/<[^>]*>/g, '')}</option>`).join('')}</select>` : ''}${S && S.me ? '<button class="sec" id="del">Выдаліць гульню</button>' : ''}<span class="st">${S ? (S.me ? seatLabel(S.me) : 'глядач') : ''}</span></div>`;
+  return `<div class="bar"><button class="sec" id="back">← Гульні</button>${mg.length ? `<select id="sw"><option>Іншая гульня…</option>${mg.map(g => `<option value="${g.gid}">${gameTitle(g).replace(/<[^>]*>/g, '')}</option>`).join('')}</select>` : ''}${S && S.me ? (giving ? giveSel() : '<button class="sec" id="give">Перадаць месца</button>') + '<button class="sec" id="del">Выдаліць гульню</button>' : ''}<span class="st">${S ? (S.me ? seatLabel(S.me) : 'глядач') : ''}</span></div>`;
+}
+let giving = false;
+function giveSel() { // people from the lobby list + bots, except those already seated here
+  const taken = Object.values(L.games.find(g => g.gid === gid)?.seats || {}).map(p => p.id);
+  return `<select id="gv"><option value="">Каму перадаць?</option>${L.online.filter(p => !taken.includes(p.id)).map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>`;
 }
 function renderBar() { const el = $('#bar'); if (el) { el.innerHTML = bar(); wireBar(); } }
-function wireBar() { $('#back').onclick = lobbyBack; const dl = $('#del'); if (dl) dl.onclick = () => confirm('Выдаліць гульню для ўсіх?') && send({ t: 'delete', gid }); const sw = $('#sw'); if (sw) sw.onchange = () => sw.value.length > 5 && openGame(sw.value); }
+function wireBar() { $('#back').onclick = lobbyBack; const dl = $('#del'); if (dl) dl.onclick = () => confirm('Выдаліць гульню для ўсіх?') && send({ t: 'delete', gid }); const gb = $('#give'); if (gb) gb.onclick = () => { giving = true; renderBar(); }; const gv = $('#gv'); if (gv) gv.onchange = () => { giving = false; if (gv.value) send({ t: 'give', gid, to: gv.value }); renderBar(); }; const sw = $('#sw'); if (sw) sw.onchange = () => sw.value.length > 5 && openGame(sw.value); }
 function renderGame() {
   if (!S) { $('#app').innerHTML = `<div id="bar">${bar()}</div><div class="wrap">Загрузка…</div>`; return wireBar(); }
   const mb = S.me ? 'AB'.indexOf(S.me[0]) : 0;

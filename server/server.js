@@ -151,6 +151,15 @@ wss.on('connection', ws => {
       for (const c of clients) if (c.gid === m.gid) { c.gid = null; send(c.ws, { t: 'gone', by: me.name }); }
       return lobby();
     }
+    if (m.t === 'give') { // seated player hands the seat to another user: instant, state stays
+      const r = games.get(m.gid), g = r?.game, seat = g?.seatOf(me.id), id = String(m.to || '');
+      if (!seat) return;
+      const name = isBot(id) ? BOTS.find(b => b.id === id)?.name : (users[id] && Date.now() - (seenAt[id] || 0) < RECENT || [...clients].some(c => c.id === id) ? users[id] : null);
+      if (!name || g.seatOf(id)) return send(ws, { t: 'err', msg: 'Гэтаму чалавеку нельга перадаць месца' });
+      g.seats[seat] = { id, name }; r.touched = Date.now(); save();
+      for (const c of clients) if (c.gid === m.gid) send(c.ws, { t: 'hint', msg: `${me.name} перадаў месца ${name}` });
+      pushGame(m.gid); lobby(); return botKick(m.gid);
+    }
     if (m.t === 'close') { me.gid = null; return; }
     const r = games.get(me.gid); if (!r) return;
     const g = r.game; let err = null;
