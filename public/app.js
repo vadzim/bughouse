@@ -67,7 +67,7 @@ function renderLobby() {
   $('#app').innerHTML = `<div class="wrap"><h1>Шведскія шахматы <span class="tag">${esc(myName)}</span></h1>
   <h2>Мае гульні</h2><div class="list">${gl(my, 'мая')}</div>
   <h2>Новая гульня (3+0)</h2>${sels}<button id="mk" ${L.online.length < 4 ? 'disabled' : ''}>Стварыць і пачаць</button>${L.online.length < 4 ? '<div class="tag">Патрэбна 4 чалавекі ў анлайне</div>' : ''}
-  <h2>Анлайн (${L.online.length})</h2><div class="list">${L.online.map(p => `<div><span class="dot on"></span>${esc(p.name)}</div>`).join('')}</div>
+  <h2>Анлайн (${L.online.length})</h2><div class="list">${L.online.map(p => `<div><span class="dot on"></span>${p.bot ? "🤖 " : ""}${esc(p.name.replace("🤖 ", ""))}</div>`).join('')}</div>
   <h2>Іншыя гульні (глядзець)</h2><div class="list">${gl(other, 'глядач')}</div></div>`;
   document.querySelectorAll('[data-g]').forEach(b => (b.onclick = () => openGame(b.dataset.g)));
   document.querySelectorAll('select[data-s]').forEach(el => (el.onchange = () => { pick[el.dataset.s] = el.value; renderLobby(); }));

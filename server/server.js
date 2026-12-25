@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { Game, SEATS } from './game.js';
+import { legalMoves, dropSquares } from './chess.js';
 
 const PUB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
 const PORT = +process.env.PORT || 8080;
@@ -48,11 +49,35 @@ const clients = new Set(); // { ws, id, name, gid }
 
 const send = (ws, o) => ws.readyState === 1 && ws.send(JSON.stringify(o));
 const clean = s => String(s || '').replace(/[<>]/g, '').trim().slice(0, 20);
-const onlineIds = () => new Set([...clients].map(c => c.id));
+const BOTS = [1, 2, 3].map(n => ({ id: 'bot:' + n, name: '🤖 Бот ' + n }));
+const isBot = id => String(id).startsWith('bot:');
+const onlineIds = () => new Set([...clients.values()].map(c => c.id).concat(BOTS.map(b => b.id)));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const botTimers = new Set();
+function botKick(gid) { // after any move: if the side to move is a bot, it answers in ~1 s
+  const r = games.get(gid); if (!r || !r.game.started || r.game.over) return;
+  for (let i = 0; i < 2; i++) {
+    const seat = `${'AB'[i]}-${r.game.boards[i].turn}`, key = gid + i, p = r.game.seats[seat];
+    if (!p || !isBot(p.id) || botTimers.has(key)) continue;
+    botTimers.add(key);
+    setTimeout(() => {
+      botTimers.delete(key);
+      try {
+        const g = r.game, b = g.boards[i];
+        if (g.over || g.seats[seat]?.id !== p.id || b.turn !== seat[2]) return;
+        const drops = Object.entries(g.reserve[seat]).filter(([t, n]) => n > 0 && dropSquares(b, t).length);
+        if (drops.length && Math.random() < 0.3) { const [t] = pick(drops); g.drop(p.id, { board: i, piece: t, to: pick(dropSquares(b, t)) }); }
+        else { const ms = legalMoves(b); if (!ms.length) return; const m = pick(ms); g.move(p.id, { board: i, from: m.from, to: m.to, promo: m.promo || null }); }
+        r.touched = Date.now(); save(); pushGame(gid); if (g.over) lobby(); botKick(gid);
+      } catch (e) { logErr({ src: 'bot', msg: e.message, stack: e.stack }); }
+    }, 1000);
+  }
+}
 
 function lobby() {
   const seen = new Map();
   for (const c of clients) seen.set(c.id, { id: c.id, name: c.name });
+  for (const b of BOTS) seen.set(b.id, { id: b.id, name: b.name, bot: true });
   const gl = [...games].map(([gid, r]) => ({ gid, over: !!r.game.over, seats: r.game.seats }));
   const msg = { t: 'lobby', online: [...seen.values()], games: gl.reverse() };
   for (const c of clients) send(c.ws, msg);
@@ -94,7 +119,7 @@ wss.on('connection', ws => {
     }
     if (!me) return;
     if (m.t === 'create') {
-      const map = {}, ids = new Set(), by = new Map([...clients].map(c => [c.id, c.name]));
+      const map = {}, ids = new Set(), by = new Map([...clients].map(c => [c.id, c.name]).concat(BOTS.map(b => [b.id, b.name])));
       for (const s of SEATS) {
         const id = String(m.seats?.[s] || '');
         if (!by.has(id) || ids.has(id)) return send(ws, { t: 'err', msg: 'Выберыце 4 розных людзей з анлайну' });
@@ -102,7 +127,7 @@ wss.on('connection', ws => {
       }
       const gid = randomBytes(4).toString('hex'), game = new Game();
       game.assign(map); games.set(gid, { game, touched: Date.now() }); save();
-      lobby(); return send(ws, { t: 'created', gid });
+      lobby(); send(ws, { t: 'created', gid }); return botKick(gid);
     }
     if (m.t === 'open') { me.gid = games.has(m.gid) ? m.gid : null; return me.gid ? pushGame(me.gid) : send(ws, { t: 'gone' }); }
     if (m.t === 'close') { me.gid = null; return; }
@@ -112,9 +137,10 @@ wss.on('connection', ws => {
     else if (m.t === 'drop') err = g.drop(me.id, { board: m.board | 0, piece: String(m.piece), to: m.to | 0 });
     else if (m.t === 'again') { if (g.over && g.seatOf(me.id)) { const s = g.seats; g.reset(); g.assign(s); } }
     if (err) send(ws, { t: 'hint', msg: HINTS[err] || err }); // expected rule rejections are hints, not errors
-    r.touched = Date.now(); save(); pushGame(me.gid); if (g.over) lobby();
+    r.touched = Date.now(); save(); pushGame(me.gid); if (g.over) lobby(); botKick(me.gid);
   };
   ws.on('close', () => { if (!me) return; clients.delete(me); lobby(); for (const gid of games.keys()) pushGame(gid); });
 });
 
+for (const gid of games.keys()) botKick(gid);
 server.listen(PORT, () => console.log('bughouse on :' + PORT));
