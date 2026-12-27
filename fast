@@ -1,5 +1,5 @@
 #!/bin/sh
-# Fast tier (land runs it): what the commit gate checks (shellcheck on shell scripts) plus the unit tests.
+# Fast tier (land runs it): shellcheck (as the commit gate) plus the tests in test/ (not test/slow/, see TESTING.md).
 set -e
 shellcheck fast
-node --test test/
+node --test test/*.test.js
