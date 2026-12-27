@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fast tier (land runs it): the unit tests.
+exec node --test test/
